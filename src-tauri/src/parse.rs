@@ -1,0 +1,1118 @@
+use crate::http::HttpResponse;
+use chrono::{TimeZone, Utc};
+use regex::Regex;
+use serde::Serialize;
+
+pub const NON_QUALITY_TAGS: &[&str] = &["相近", "ed2k", "在线"];
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ResultRow {
+    pub key: String,
+    pub name: String,
+    pub sub: String,
+    pub link: String,
+    pub state: String, // "pending" | "ready" | "failed"
+    pub tags: Vec<String>,
+    #[serde(rename = "sizeText")]
+    pub size_text: String,
+    pub size: u64,
+    pub date: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct CiliListItem {
+    pub title: String,
+    pub file: String,
+    pub name: String,
+    pub sub: String,
+    pub exact: bool,
+    pub tags: Vec<String>,
+    pub size_text: String,
+    pub size: u64,
+    pub detail_path: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct CiliDetail {
+    pub magnet: String,
+    pub date: String,
+    pub size_text: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct JavBusMovie {
+    pub gid: String,
+    pub img: String,
+    pub uc: String,
+    pub lang: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct JavBusMagnet {
+    pub name: String,
+    pub link: String,
+    pub tags: Vec<String>,
+    pub size_text: String,
+    pub size: u64,
+    pub date: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct JavDbSearchItem {
+    pub href: String,
+    pub code: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct JavDbMagnet {
+    pub name: String,
+    pub link: String,
+    pub tags: Vec<String>,
+    pub size_text: String,
+    pub size: u64,
+    pub date: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct LtxMoviePage {
+    pub gated: bool,
+    pub item: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LtxResource {
+    pub link: String,
+    pub rtype: String,
+    pub size: u64,
+    pub added_at: i64,
+    pub pending: bool,
+}
+
+pub fn norm_code(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_whitespace() && *c != '-' && *c != '_')
+        .flat_map(|c| c.to_uppercase())
+        .collect()
+}
+
+/// 若字符串为 FC / FC2 / FC2-PPV 番号（如 FC2-PPV-4513000、FC2-4513000、FC-4513000、FC2PPV4513000），
+/// 提取其核心数字段（5~8 位）。
+pub fn extract_fc2_digits(s: &str) -> Option<String> {
+    let trimmed = s.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let re = Regex::new(r"(?i)^fc2?(?:[\s._-]*ppv)?[\s._-]*(\d{5,8})$").unwrap();
+    if let Some(cap) = re.captures(trimmed) {
+        return Some(cap[1].to_string());
+    }
+    None
+}
+
+/// 将任意 FC2 变体番号（或纯 5~8 位数字）规范为 `FC2-PPV-{digits}`
+pub fn normalize_fc2_code(s: &str) -> Option<String> {
+    let trimmed = s.trim();
+    if let Some(digits) = extract_fc2_digits(trimmed) {
+        return Some(format!("FC2-PPV-{}", digits));
+    }
+    if (5..=8).contains(&trimmed.len()) && trimmed.chars().all(|c| c.is_ascii_digit()) {
+        return Some(format!("FC2-PPV-{}", trimmed));
+    }
+    None
+}
+
+/// 生成给 Everything (`es.exe`) 用的正则（PCRE，支持负向前瞻）
+pub fn code_regex_pcre(code: &str) -> String {
+    if let Some(digits) = extract_fc2_digits(code) {
+        return format!(
+            r"\bfc2?[-_. ]*(?:ppv[-_. ]*)?{}(?![0-9])",
+            regex::escape(&digits)
+        );
+    }
+    #[derive(PartialEq)]
+    enum Kind {
+        Alnum,
+        Lit,
+    }
+    let mut tokens: Vec<(Kind, String)> = Vec::new();
+    let mut lit = String::new();
+    for ch in code.chars() {
+        if ch.is_ascii_alphanumeric() {
+            if !lit.is_empty() {
+                tokens.push((Kind::Lit, std::mem::take(&mut lit)));
+            }
+            tokens.push((Kind::Alnum, ch.to_string()));
+        } else if !matches!(ch, '-' | '_' | '.' | ' ' | '\t' | '\r' | '\n') {
+            lit.push(ch);
+        }
+    }
+    if !lit.is_empty() {
+        tokens.push((Kind::Lit, lit));
+    }
+    if !tokens.iter().any(|(k, _)| *k == Kind::Alnum) {
+        return String::new();
+    }
+    let mut out = String::from(r"\b");
+    for (i, (k, s)) in tokens.iter().enumerate() {
+        if i > 0 && *k == Kind::Alnum && tokens[i - 1].0 == Kind::Alnum {
+            out.push_str("-?");
+        }
+        out.push_str(&regex::escape(s));
+    }
+    out.push_str("(?![0-9])");
+    out
+}
+
+/// 生成给 Rust `regex` 用的等价正则（无 lookahead，用 `(?:[^0-9]|$)` 代替）
+pub fn code_regex_rust(code: &str) -> Option<Regex> {
+    let pcre = code_regex_pcre(code);
+    if pcre.is_empty() {
+        return None;
+    }
+    let rust_pat = format!("(?i){}(?:[^0-9]|$)", pcre.trim_end_matches("(?![0-9])"));
+    Regex::new(&rust_pat).ok()
+}
+
+pub fn link_key(link: &str) -> String {
+    let re = Regex::new(r"(?i)btih:([0-9a-z]+)").unwrap();
+    if let Some(cap) = re.captures(link) {
+        format!("btih:{}", cap[1].to_ascii_lowercase())
+    } else {
+        link.to_string()
+    }
+}
+
+pub fn valid_magnet(link: &str) -> bool {
+    let re = Regex::new(r"(?i)^magnet:\?xt=urn:btih:[0-9a-z]{32,40}(&|$)").unwrap();
+    re.is_match(link)
+}
+
+pub fn valid_ed2k(link: &str) -> bool {
+    let re = Regex::new(r"(?i)^ed2k://\|file\|[^|]+\|\d+\|[0-9a-f]{32}\|/?$").unwrap();
+    re.is_match(link.trim())
+}
+
+pub fn parse_size(text: &str) -> u64 {
+    let cleaned = text.replace(',', "");
+    let re = Regex::new(r"(?i)([\d.]+)\s*(b|kb|kib|mb|mib|gb|gib|tb|tib)?").unwrap();
+    let Some(cap) = re.captures(&cleaned) else {
+        return 0;
+    };
+    let n: f64 = match cap[1].parse::<f64>() {
+        Ok(v) if v.is_finite() => v,
+        _ => return 0,
+    };
+    let unit = cap
+        .get(2)
+        .map(|m| m.as_str().to_ascii_lowercase())
+        .unwrap_or_else(|| "b".to_string());
+    let mult: f64 = match unit.as_str() {
+        "b" => 1.0,
+        "kb" | "kib" => 1024.0,
+        "mb" | "mib" => 1_048_576.0,
+        "gb" | "gib" => 1_073_741_824.0,
+        "tb" | "tib" => 1_099_511_627_776.0,
+        _ => return 0,
+    };
+    (n * mult).round().max(0.0) as u64
+}
+
+pub fn bytes_text(n: u64) -> String {
+    if n == 0 {
+        return String::new();
+    }
+    let units = ["B", "KB", "MB", "GB", "TB"];
+    let mut i = 0;
+    let mut v = n as f64;
+    while v >= 1024.0 && i < units.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    if v >= 100.0 {
+        format!("{:.0}{}", v, units[i])
+    } else {
+        format!("{:.2}{}", v, units[i])
+    }
+}
+
+pub fn ms_to_date(ms: i64) -> String {
+    if ms <= 0 {
+        return String::new();
+    }
+    // 使用本地偏移 +8 或 UTC 日期（与 JS Date 一致用本地时区）
+    if let chrono::LocalResult::Single(dt) = chrono::Local.timestamp_millis_opt(ms) {
+        return dt.format("%Y-%m-%d").to_string();
+    }
+    if let chrono::LocalResult::Single(dt) = Utc.timestamp_millis_opt(ms) {
+        return dt.format("%Y-%m-%d").to_string();
+    }
+    String::new()
+}
+
+pub fn decode_entities(s: &str) -> String {
+    if !s.contains('&') {
+        return s.to_string();
+    }
+    let re = Regex::new(r"&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);").unwrap();
+    re.replace_all(s, |caps: &regex::Captures| {
+        let ent = &caps[1];
+        if let Some(rest) = ent.strip_prefix('#') {
+            let code = if let Some(hex) = rest.strip_prefix('x').or_else(|| rest.strip_prefix('X'))
+            {
+                u32::from_str_radix(hex, 16).ok()
+            } else {
+                rest.parse::<u32>().ok()
+            };
+            if let Some(c) = code.and_then(char::from_u32) {
+                return c.to_string();
+            }
+            return caps[0].to_string();
+        }
+        match ent {
+            "amp" => "&",
+            "lt" => "<",
+            "gt" => ">",
+            "quot" => "\"",
+            "apos" => "'",
+            "nbsp" => "\u{00a0}",
+            "hellip" => "…",
+            "mdash" => "—",
+            "ndash" => "–",
+            "middot" => "·",
+            "copy" => "©",
+            "times" => "×",
+            _ => return caps[0].to_string(),
+        }
+        .to_string()
+    })
+    .into_owned()
+}
+
+pub fn no_comments(html: &str) -> String {
+    let re = Regex::new(r"(?s)<!--.*?-->").unwrap();
+    re.replace_all(html, "").into_owned()
+}
+
+pub fn strip_tags(html: &str) -> String {
+    let re = Regex::new(r"<[^>]*>").unwrap();
+    re.replace_all(html, "").into_owned()
+}
+
+pub fn text_of(html: &str) -> String {
+    let decoded = decode_entities(&strip_tags(html));
+    let re_ws = Regex::new(r"\s+").unwrap();
+    re_ws.replace_all(&decoded, " ").trim().to_string()
+}
+
+pub fn get_attr(open_tag: &str, name: &str) -> String {
+    let pat = format!(
+        r#"(?i)(?:^|\s){}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#,
+        regex::escape(name)
+    );
+    let re = Regex::new(&pat).unwrap();
+    if let Some(cap) = re.captures(open_tag) {
+        let raw = cap
+            .get(1)
+            .or_else(|| cap.get(2))
+            .or_else(|| cap.get(3))
+            .map(|m| m.as_str())
+            .unwrap_or("");
+        decode_entities(raw)
+    } else {
+        String::new()
+    }
+}
+
+pub fn decode_cf_email(hex: &str) -> String {
+    if hex.len() < 4 || hex.len() % 2 != 0 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return String::new();
+    }
+    let Ok(key) = u8::from_str_radix(&hex[0..2], 16) else {
+        return String::new();
+    };
+    let mut bytes = Vec::with_capacity((hex.len() - 2) / 2);
+    for i in (2..hex.len()).step_by(2) {
+        if let Ok(b) = u8::from_str_radix(&hex[i..i + 2], 16) {
+            bytes.push(b ^ key);
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+pub fn restore_cf_emails(html: &str) -> String {
+    let re = Regex::new(r#"(?is)<a([^>]*class="[^"]*__cf_email__[^"]*"[^>]*)>.*?</a>"#).unwrap();
+    re.replace_all(html, |caps: &regex::Captures| {
+        let tag = format!("<a{}>", &caps[1]);
+        let decoded = decode_cf_email(&get_attr(&tag, "data-cfemail"));
+        if decoded.is_empty() {
+            caps[0].to_string()
+        } else {
+            decoded
+        }
+    })
+    .into_owned()
+}
+
+pub fn tags_from_name(name: &str) -> Vec<String> {
+    let mut tags = Vec::new();
+    let re_4k = Regex::new(r"(?i)4k|2160p|uhd").unwrap();
+    let re_1080 = Regex::new(r"(?i)1080p|fhd").unwrap();
+    let re_sub = Regex::new(r"(?i)中文字幕|中字|字幕|chinese[ ._-]?sub").unwrap();
+    let re_unc = Regex::new(r"(?i)无码|uncensored|破解|流出|leak").unwrap();
+
+    if re_4k.is_match(name) {
+        tags.push("4K".to_string());
+    } else if re_1080.is_match(name) {
+        tags.push("1080p".to_string());
+    } else if name.contains("高清") {
+        tags.push("高清".to_string());
+    }
+    if re_sub.is_match(name) {
+        tags.push("字幕".to_string());
+    }
+    if re_unc.is_match(name) {
+        tags.push("无码".to_string());
+    }
+    tags
+}
+
+pub fn quality_score(tags: &[String]) -> usize {
+    tags.iter()
+        .filter(|t| !NON_QUALITY_TAGS.contains(&t.as_str()))
+        .count()
+}
+
+pub fn sort_by_mode<T, FTags, FSize>(items: &[T], sort: &str, get_tags: FTags, get_size: FSize) -> Vec<T>
+where
+    T: Clone,
+    FTags: Fn(&T) -> &[String],
+    FSize: Fn(&T) -> u64,
+{
+    let mut indexed: Vec<(usize, T)> = items.iter().cloned().enumerate().collect();
+    match sort {
+        "tags" => {
+            indexed.sort_by(|(ia, a), (ib, b)| {
+                let qa = quality_score(get_tags(a));
+                let qb = quality_score(get_tags(b));
+                qb.cmp(&qa).then_with(|| ia.cmp(ib))
+            });
+        }
+        "size" => {
+            indexed.sort_by(|(ia, a), (ib, b)| {
+                get_size(b).cmp(&get_size(a)).then_with(|| ia.cmp(ib))
+            });
+        }
+        _ => {}
+    }
+    indexed.into_iter().map(|(_, v)| v).collect()
+}
+
+// ---- cilisousuo ----
+
+fn first_div(block: &str, cls: &str) -> String {
+    let pat = format!(r#"(?s)<div class="{}"[^>]*>(.*?)</div>"#, regex::escape(cls));
+    let re = Regex::new(&pat).unwrap();
+    re.captures(block)
+        .map(|c| c[1].to_string())
+        .unwrap_or_default()
+}
+
+pub fn parse_cilisousuo_list(html: &str, code: &str) -> Vec<CiliListItem> {
+    let h = restore_cf_emails(&no_comments(html));
+    let code_re = code_regex_rust(code);
+    let re_item = Regex::new(r#"(?s)<li class="item".*?</li>"#).unwrap();
+    let re_link = Regex::new(r#"<a[^>]*class="link"[^>]*>"#).unwrap();
+    let re_b = Regex::new(r"(?i)<b[\s>]").unwrap();
+
+    let mut items = Vec::new();
+    for m in re_item.find_iter(&h) {
+        let block = m.as_str();
+        let href = re_link
+            .find(block)
+            .map(|lm| get_attr(lm.as_str(), "href"))
+            .unwrap_or_default();
+        if href.is_empty() {
+            continue;
+        }
+        let title_html = first_div(block, "result-title");
+        let title = text_of(&title_html);
+        let file = text_of(&first_div(block, "filename"));
+        let size_text = text_of(&first_div(block, "size"));
+        let (name, other) = if file.chars().count() >= title.chars().count() {
+            (file.clone(), title.clone())
+        } else {
+            (title.clone(), file.clone())
+        };
+        let sub = if !other.is_empty() && !norm_code(&name).contains(&norm_code(&other)) {
+            other
+        } else {
+            String::new()
+        };
+        let exact = re_b.is_match(&title_html)
+            || code_re
+                .as_ref()
+                .map(|r| r.is_match(&title) || r.is_match(&file))
+                .unwrap_or(false);
+        let tags = tags_from_name(&format!("{} {}", title, file));
+        let size = parse_size(&size_text);
+        items.push(CiliListItem {
+            title,
+            file,
+            name,
+            sub,
+            exact,
+            tags,
+            size_text,
+            size,
+            detail_path: href,
+        });
+    }
+    items
+}
+
+pub fn parse_cilisousuo_detail(raw_html: &str) -> CiliDetail {
+    let html = no_comments(raw_html);
+    let re_id = Regex::new(r#"<input[^>]*\bid="input-magnet"[^>]*>"#).unwrap();
+    let re_cls = Regex::new(r#"<input[^>]*class="[^"]*input-magnet[^"]*"[^>]*>"#).unwrap();
+    let magnet_raw = re_id
+        .find(&html)
+        .or_else(|| re_cls.find(&html))
+        .map(|m| decode_entities(&get_attr(m.as_str(), "value")))
+        .unwrap_or_default();
+
+    let re_meta = Regex::new(r"(?s)<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>").unwrap();
+    let mut date = String::new();
+    let mut size_text = String::new();
+    for cap in re_meta.captures_iter(&html) {
+        let k = text_of(&cap[1])
+            .trim_end_matches(|c: char| c.is_whitespace() || c == ':' || c == '：')
+            .to_string();
+        let v = text_of(&cap[2]);
+        if k == "发布日期" {
+            date = v;
+        } else if k == "文件大小" {
+            size_text = v;
+        }
+    }
+    let size = parse_size(&size_text);
+    CiliDetail {
+        magnet: if valid_magnet(&magnet_raw) {
+            magnet_raw
+        } else {
+            String::new()
+        },
+        date,
+        size_text,
+        size,
+    }
+}
+
+// ---- JavBus ----
+
+pub fn parse_javbus_movie(raw_html: &str) -> Option<JavBusMovie> {
+    let html = no_comments(raw_html);
+    let re_gid = Regex::new(r"\bvar\s+gid\s*=\s*(\d+)").unwrap();
+    let gid = re_gid.captures(&html)?[1].to_string();
+    let pick = |pat: &str, dflt: &str| -> String {
+        Regex::new(pat)
+            .ok()
+            .and_then(|r| r.captures(&html))
+            .map(|c| c[1].to_string())
+            .unwrap_or_else(|| dflt.to_string())
+    };
+    Some(JavBusMovie {
+        gid,
+        img: pick(r"\bvar\s+img\s*=\s*'([^']*)'", ""),
+        uc: pick(r"\bvar\s+uc\s*=\s*(\d+)", "0"),
+        lang: pick(r"\bvar\s+lang\s*=\s*'([^']*)'", "zh"),
+    })
+}
+
+pub fn parse_javbus_search(raw_html: &str) -> Vec<String> {
+    let html = no_comments(raw_html);
+    let re_a = Regex::new(r#"<a([^>]*\bclass\s*=\s*"[^"]*\bmovie-box\b[^"]*"[^>]*)>"#).unwrap();
+    let re_code = Regex::new(r"/([^/?#]+)/?(?:[?#].*)?$").unwrap();
+    let mut out = Vec::new();
+    for cap in re_a.captures_iter(&html) {
+        let href = get_attr(&format!("<a{}>", &cap[1]), "href");
+        if let Some(c) = re_code.captures(&href) {
+            let code = urlencoding::decode(&c[1])
+                .map(|s| s.into_owned())
+                .unwrap_or_else(|_| c[1].to_string());
+            if !out.contains(&code) {
+                out.push(code);
+            }
+        }
+    }
+    out
+}
+
+pub fn parse_javbus_magnets(raw_html: &str) -> Vec<JavBusMagnet> {
+    let html = no_comments(raw_html);
+    let re_tr = Regex::new(r"<tr[^>]*>").unwrap();
+    let re_td = Regex::new(r"<td[^>]*>").unwrap();
+    let re_a = Regex::new(r#"<a([^>]*\bhref\s*=\s*"[^"]*"[^>]*)>"#).unwrap();
+    let re_cut = Regex::new(r"<a\b|</a>").unwrap();
+
+    let mut rows = Vec::new();
+    for part in re_tr.split(&html).skip(1) {
+        let row = part.split("</tr>").next().unwrap_or("");
+        let tds: Vec<&str> = re_td
+            .split(row)
+            .skip(1)
+            .map(|td| td.split("</td>").next().unwrap_or(""))
+            .collect();
+        if tds.is_empty() {
+            continue;
+        }
+        let Some(am) = re_a.captures(tds[0]) else {
+            continue;
+        };
+        let open = format!("<a{}>", &am[1]);
+        let link = get_attr(&open, "href");
+        if !link.to_ascii_lowercase().starts_with("magnet:") {
+            continue;
+        }
+        let full_m = am.get(0).unwrap();
+        let after = &tds[0][full_m.end()..];
+        let name_raw = if let Some(cm) = re_cut.find(after) {
+            &after[..cm.start()]
+        } else {
+            after
+        };
+        let mut name = text_of(name_raw);
+        if name.is_empty() {
+            name = text_of(tds[0])
+                .replace("高清", "")
+                .replace("字幕", "")
+                .trim()
+                .to_string();
+        }
+        let size_text = text_of(tds.get(1).copied().unwrap_or(""));
+        let date = text_of(tds.get(2).copied().unwrap_or(""));
+        let mut tags = Vec::new();
+        if tds[0].contains("btn-primary") || tds[0].contains("高清") {
+            tags.push("高清".to_string());
+        }
+        if tds[0].contains("btn-warning") || tds[0].contains("字幕") {
+            tags.push("字幕".to_string());
+        }
+        for t in tags_from_name(&name) {
+            if !tags.contains(&t) {
+                tags.push(t);
+            }
+        }
+        let size = parse_size(&size_text);
+        rows.push(JavBusMagnet {
+            name,
+            link,
+            tags,
+            size_text,
+            size,
+            date,
+        });
+    }
+    rows
+}
+
+pub fn is_verify_response(res: &HttpResponse) -> bool {
+    if res.header("location").to_ascii_lowercase().contains("driver-verify") {
+        return true;
+    }
+    if res.status == 200 {
+        let head = String::from_utf8_lossy(&res.body[..res.body.len().min(4000)]);
+        let cleaned = no_comments(&head);
+        let re = Regex::new(r"(?i)<title>\s*Age Verification").unwrap();
+        return re.is_match(&cleaned);
+    }
+    false
+}
+
+pub fn cf_challenge(res: &HttpResponse) -> bool {
+    if !res.header("cf-mitigated").is_empty() {
+        return true;
+    }
+    if matches!(res.status, 403 | 503 | 429) {
+        let head = String::from_utf8_lossy(&res.body[..res.body.len().min(20000)]);
+        let re = Regex::new(r"(?i)challenge-platform|just a moment|cf_chl").unwrap();
+        return re.is_match(&head);
+    }
+    false
+}
+
+// ---- JavDB ----
+
+pub fn is_javdb_login_page(res: &HttpResponse) -> bool {
+    let loc = res.header("location").to_ascii_lowercase();
+    if loc.contains("/login") || loc.contains("/sign_in") {
+        return true;
+    }
+    let head = String::from_utf8_lossy(&res.body[..res.body.len().min(6000)]);
+    let re = Regex::new(r"(?i)<title[^>]*>[^<]*(?:登入|登录|Sign\s*in|Login)[^<]*</title>").unwrap();
+    re.is_match(&head)
+}
+
+pub fn parse_javdb_search(html: &str) -> Vec<JavDbSearchItem> {
+    let h = no_comments(html);
+    let re_card = Regex::new(r#"(?is)<a\b([^>]*href=["'](/v/[^"'#?]+)["'][^>]*)>(.*?)</a>"#).unwrap();
+    let re_strong = Regex::new(r"(?is)<strong[^>]*>(.*?)</strong>").unwrap();
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    for cap in re_card.captures_iter(&h) {
+        let attrs = &cap[1];
+        let href = cap[2].trim().to_string();
+        if !seen.insert(href.clone()) {
+            continue;
+        }
+        let inner = &cap[3];
+        let code = re_strong
+            .captures(inner)
+            .map(|c| text_of(&c[1]))
+            .unwrap_or_default();
+        if code.is_empty() {
+            continue;
+        }
+        let open_tag = format!("<a{}>", attrs);
+        let mut title = get_attr(&open_tag, "title").trim().to_string();
+        if title.is_empty() {
+            title = text_of(inner);
+        }
+        out.push(JavDbSearchItem { href, code, title });
+    }
+    out
+}
+
+pub fn parse_javdb_magnets(html: &str) -> Vec<JavDbMagnet> {
+    let h = no_comments(html);
+    let scope = if let Some(idx) = h.find("id=\"magnets-content\"").or_else(|| h.find("id='magnets-content'")) {
+        &h[idx..]
+    } else {
+        h.as_str()
+    };
+
+    let re_item_start = Regex::new(r#"(?i)<div\s+class="item\b[^"]*""#).unwrap();
+    let starts: Vec<usize> = re_item_start.find_iter(scope).map(|m| m.start()).collect();
+    if starts.is_empty() {
+        return Vec::new();
+    }
+
+    let re_mag = Regex::new(r#"(?i)href=["'](magnet:\?[^"']+)["']"#).unwrap();
+    let re_name = Regex::new(r#"(?is)<span\s+class="name"[^>]*>(.*?)</span>"#).unwrap();
+    let re_meta = Regex::new(r#"(?is)<span\s+class="meta"[^>]*>(.*?)</span>"#).unwrap();
+    let re_time = Regex::new(r#"(?is)<span\s+class="time"[^>]*>(.*?)</span>"#).unwrap();
+    let re_tag = Regex::new(r#"(?is)<span\s+class="tag[^"]*"[^>]*>(.*?)</span>"#).unwrap();
+    let re_size = Regex::new(r"(?i)(\d+(?:[.,]\d+)?\s*(?:TB|GB|MB|KB|B))").unwrap();
+    let re_date = Regex::new(r"\d{4}-\d{2}-\d{2}").unwrap();
+
+    let mut rows = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    for (idx, &start) in starts.iter().enumerate() {
+        let end = starts.get(idx + 1).copied().unwrap_or(scope.len());
+        let block = &scope[start..end];
+        let Some(mc) = re_mag.captures(block) else {
+            continue;
+        };
+        let link = decode_entities(&mc[1]).trim().to_string();
+        if !valid_magnet(&link) {
+            continue;
+        }
+        let lk = link_key(&link);
+        if !seen.insert(lk) {
+            continue;
+        }
+
+        let name = re_name
+            .captures(block)
+            .map(|c| text_of(&c[1]))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "磁力链接".to_string());
+
+        let mut tags = Vec::new();
+        for tc in re_tag.captures_iter(block) {
+            let t = text_of(&tc[1]);
+            let norm_t = match t.as_str() {
+                "高清" | "HD" => Some("高清"),
+                "字幕" | "中文字幕" => Some("字幕"),
+                "無碼" | "无码" => Some("无码"),
+                "4K" | "4k" => Some("4K"),
+                _ => None,
+            };
+            if let Some(nt) = norm_t {
+                if !tags.iter().any(|x| x == nt) {
+                    tags.push(nt.to_string());
+                }
+            }
+        }
+        for t in tags_from_name(&name) {
+            if !tags.iter().any(|x| x == &t) {
+                tags.push(t);
+            }
+        }
+
+        let meta_text = re_meta
+            .captures(block)
+            .map(|c| text_of(&c[1]))
+            .unwrap_or_default();
+        let size_text = re_size
+            .captures(&meta_text)
+            .map(|c| c[1].replace(' ', ""))
+            .unwrap_or_default();
+        let size = parse_size(&size_text);
+
+        let time_text = re_time
+            .captures(block)
+            .map(|c| text_of(&c[1]))
+            .unwrap_or_default();
+        let date = re_date
+            .find(&time_text)
+            .map(|m| m.as_str().to_string())
+            .unwrap_or(time_text);
+
+        rows.push(JavDbMagnet {
+            name,
+            link,
+            tags,
+            size_text,
+            size,
+            date,
+        });
+    }
+    rows
+}
+
+// ---- MissAV ----
+
+/// 根据配置的 MissAV 入口 URL（如 `https://missav.ai/dm597/cn/fc2`）和任意番号（FC2 或传统 JAV），
+/// 生成 `(直达影片页URL, 站内搜索页URL)`。
+pub fn missav_urls_for_code(configured_url: &str, code: &str) -> (String, String) {
+    let trimmed = configured_url.trim().trim_end_matches('/');
+    let prefix = if let Some(stripped) = trimmed
+        .strip_suffix("/fc2")
+        .or_else(|| trimmed.strip_suffix("/FC2"))
+    {
+        stripped.trim_end_matches('/').to_string()
+    } else if let Ok(u) = url::Url::parse(trimmed) {
+        let path = u.path().trim_end_matches('/');
+        if path.is_empty() {
+            format!("{}/cn", trimmed)
+        } else {
+            trimmed.to_string()
+        }
+    } else {
+        trimmed.to_string()
+    };
+    if let Some(digits) = extract_fc2_digits(code) {
+        let video_url = format!("{}/fc2-ppv-{}", prefix, digits);
+        let search_url = format!("{}/search/FC2-PPV-{}", prefix, digits);
+        (video_url, search_url)
+    } else {
+        let clean = code.trim();
+        let slug = clean.to_ascii_lowercase();
+        let video_url = format!("{}/{}", prefix, urlencoding::encode(&slug));
+        let search_url = format!("{}/search/{}", prefix, urlencoding::encode(clean));
+        (video_url, search_url)
+    }
+}
+
+pub fn parse_html_title(html: &str) -> String {
+    let head = &html[..html.len().min(16000)];
+    let re = Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap();
+    re.captures(head)
+        .map(|c| text_of(&c[1]))
+        .unwrap_or_default()
+}
+
+// ---- ltxlib ----
+
+pub fn parse_ltx_movie(raw_html: &str, code: &str) -> Option<LtxMoviePage> {
+    let re = Regex::new(r#"(?is)<script\b[^>]*\bid=["']?__LTX_INIT__["']?[^>]*>(.*?)</script>"#)
+        .unwrap();
+    let cap = re.captures(raw_html)?;
+    let st: serde_json::Value = serde_json::from_str(&cap[1]).ok()?;
+    let obj = st.as_object()?;
+    if let Some(mode) = obj.get("mode") {
+        if mode.as_str() != Some("movie") {
+            return None;
+        }
+    }
+    let gated = obj.get("gated").and_then(|v| v.as_bool()) != Some(false);
+    let first = obj
+        .get("firstPage")
+        .and_then(|fp| fp.get("items"))
+        .and_then(|arr| arr.as_array())
+        .and_then(|arr| arr.iter().find(|x| x.is_object()))
+        .cloned();
+    let mismatch = match (&first, code.is_empty()) {
+        (Some(f), false) => f
+            .get("code")
+            .and_then(|c| c.as_str())
+            .map(|fc| !fc.is_empty() && norm_code(fc) != norm_code(code))
+            .unwrap_or(false),
+        _ => false,
+    };
+    Some(LtxMoviePage {
+        gated,
+        item: if mismatch { None } else { first },
+    })
+}
+
+pub fn ltx_link_name(link: &str) -> String {
+    let re_ed2k = Regex::new(r"(?i)^ed2k://\|file\|([^|]*)\|").unwrap();
+    let re_dn = Regex::new(r"[?&]dn=([^&]*)").unwrap();
+    let raw = if let Some(c) = re_ed2k.captures(link) {
+        c[1].to_string()
+    } else if let Some(c) = re_dn.captures(link) {
+        c[1].to_string()
+    } else {
+        String::new()
+    };
+    let re_pct = Regex::new(r"(?i)%[0-9a-f]{2}").unwrap();
+    if re_pct.is_match(&raw) {
+        urlencoding::decode(&raw)
+            .map(|s| s.into_owned())
+            .unwrap_or(raw)
+    } else {
+        raw
+    }
+}
+
+pub fn ltx_resources(item: &serde_json::Value) -> Vec<LtxResource> {
+    let mut out: Vec<LtxResource> = Vec::new();
+    let mut add = |r: &serde_json::Value| {
+        let Some(obj) = r.as_object() else { return };
+        let link = obj
+            .get("link")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if link.is_empty() {
+            return;
+        }
+        let key = link_key(&link);
+        if out.iter().any(|x| link_key(&x.link) == key) {
+            return;
+        }
+        let low = link.to_ascii_lowercase();
+        let rtype = if low.starts_with("magnet:") {
+            "magnet".to_string()
+        } else if low.starts_with("ed2k://") {
+            "ed2k".to_string()
+        } else {
+            obj.get("type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        };
+        let mut size = obj
+            .get("size")
+            .and_then(|v| v.as_f64())
+            .map(|n| if n > 0.0 { n as u64 } else { 0 })
+            .unwrap_or(0);
+        if size == 0 && rtype == "ed2k" {
+            if let Some(seg) = link.split('|').nth(3) {
+                if let Ok(n) = seg.parse::<u64>() {
+                    size = n;
+                }
+            }
+        }
+        let added_at = obj
+            .get("added_at")
+            .and_then(|v| v.as_f64())
+            .map(|n| if n > 0.0 { n as i64 } else { 0 })
+            .unwrap_or(0);
+        let pending = obj.get("pending").and_then(|v| v.as_bool()) == Some(true)
+            || obj.get("linkPending").and_then(|v| v.as_bool()) == Some(true);
+        out.push(LtxResource {
+            link,
+            rtype,
+            size,
+            added_at,
+            pending,
+        });
+    };
+    add(item);
+    if let Some(arr) = item.get("resources").and_then(|v| v.as_array()) {
+        for r in arr {
+            add(r);
+        }
+    }
+    out
+}
+
+pub fn ltx_row(r: &LtxResource, title: &str, key: String) -> ResultRow {
+    let ok = match r.rtype.as_str() {
+        "magnet" => valid_magnet(&r.link),
+        "ed2k" => valid_ed2k(&r.link),
+        _ => false,
+    };
+    let ln = ltx_link_name(&r.link);
+    let name = if ln.is_empty() {
+        title.to_string()
+    } else {
+        ln
+    };
+    let mut tags = tags_from_name(&name);
+    if r.rtype == "ed2k" {
+        tags.insert(0, "ed2k".to_string());
+    }
+    let reason = if ok {
+        String::new()
+    } else if r.pending {
+        "站点还没解析出这个资源的链接".to_string()
+    } else if r.rtype == "magnet" || r.rtype == "ed2k" {
+        "链接不完整，发不了".to_string()
+    } else {
+        let extra = if r.rtype.is_empty() {
+            String::new()
+        } else {
+            format!("（站点给的是 {}）", r.rtype)
+        };
+        format!("不是磁力 / ed2k 链接{}，发不了", extra)
+    };
+    ResultRow {
+        key,
+        sub: if !title.is_empty() && title != name {
+            title.to_string()
+        } else {
+            String::new()
+        },
+        name,
+        link: if ok { r.link.clone() } else { String::new() },
+        state: if ok {
+            "ready".to_string()
+        } else {
+            "failed".to_string()
+        },
+        tags,
+        size_text: bytes_text(r.size),
+        size: r.size,
+        date: ms_to_date(r.added_at),
+        reason,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sort_by_tags() {
+        let rows = vec![
+            ("a", vec![]),
+            ("b", vec!["ed2k".to_string()]),
+            ("c", vec!["4K".to_string()]),
+            ("d", vec!["高清".to_string(), "字幕".to_string()]),
+            ("e", vec!["相近".to_string()]),
+            ("f", vec!["无码".to_string()]),
+        ];
+        let sorted = sort_by_mode(&rows, "tags", |x| &x.1, |_| 0);
+        let ids: Vec<&str> = sorted.into_iter().map(|x| x.0).collect();
+        assert_eq!(ids, vec!["d", "c", "f", "a", "b", "e"]);
+    }
+
+    #[test]
+    fn test_parse_size_and_cf_email() {
+        assert_eq!(parse_size("5.48GB"), 5884105196);
+        assert_eq!(parse_size("1,024.5MB"), 1074266112);
+        // key=0x2a, 'a'^0x2a=0x4b, '@'^0x2a=0x6a, 'b'^0x2a=0x48
+        assert_eq!(decode_cf_email("2a4b6a48"), "a@b");
+    }
+
+    #[test]
+    fn test_code_regex() {
+        let r = code_regex_rust("IPZZ-964").unwrap();
+        assert!(r.is_match("ipzz964.mp4"));
+        assert!(r.is_match("IPZZ-964C.mp4"));
+        assert!(!r.is_match("IPZZ-9640.mp4"));
+
+        // FC2 变体本地查重与精确匹配
+        assert_eq!(extract_fc2_digits("FC2-PPV-4513000").as_deref(), Some("4513000"));
+        assert_eq!(extract_fc2_digits("FC-4513000").as_deref(), Some("4513000"));
+        assert_eq!(extract_fc2_digits("fc2ppv4513000").as_deref(), Some("4513000"));
+        assert_eq!(normalize_fc2_code("4513000").as_deref(), Some("FC2-PPV-4513000"));
+
+        let fc = code_regex_rust("FC2-PPV-4513000").unwrap();
+        assert!(fc.is_match("FC2-PPV-4513000.mp4"));
+        assert!(fc.is_match("FC2_PPV_4513000_HD.mkv"));
+        assert!(fc.is_match("fc2-4513000.mp4"));
+        assert!(fc.is_match("FC-4513000-素人.mp4"));
+        assert!(fc.is_match("FC2PPV 4513000.mp4"));
+        assert!(!fc.is_match("FC2-PPV-45130001.mp4"));
+    }
+
+    #[test]
+    fn test_javdb_and_missav_parsers() {
+        let jdb_search = r#"<div class="item"><a href="/v/Wwwkbp" class="box" title="FC2测试标题"><div class="video-title"><strong>FC2-4513000</strong> FC2测试标题</div></a></div>"#;
+        let items = parse_javdb_search(jdb_search);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].href, "/v/Wwwkbp");
+        assert_eq!(items[0].code, "FC2-4513000");
+        assert_eq!(items[0].title, "FC2测试标题");
+
+        let jdb_detail = r#"<div id="magnets-content"><div class="item odd"><div class="magnet-name"><a href="magnet:?xt=urn:btih:fcef4eb87ac04a85c5285f8377b2856e9e40b9f1&amp;dn=fc2"><span class="name">FC2-PPV-4513000-HD.mp4</span><div class="tags"><span class="tag">高清</span><span class="tag">無碼</span></div><span class="meta">3.21GB, 1個文件</span></a></div><div class="date"><span class="time">2024-08-06</span></div></div></div>"#;
+        let mags = parse_javdb_magnets(jdb_detail);
+        assert_eq!(mags.len(), 1);
+        assert_eq!(mags[0].name, "FC2-PPV-4513000-HD.mp4");
+        assert_eq!(mags[0].size_text, "3.21GB");
+        assert_eq!(mags[0].date, "2024-08-06");
+        assert!(mags[0].tags.contains(&"高清".to_string()));
+        assert!(mags[0].tags.contains(&"无码".to_string()));
+
+        let (vurl, surl) = missav_urls_for_code("https://missav.ai/dm597/cn/fc2", "FC2-PPV-4513000");
+        assert_eq!(vurl, "https://missav.ai/dm597/cn/fc2-ppv-4513000");
+        assert_eq!(surl, "https://missav.ai/dm597/cn/search/FC2-PPV-4513000");
+
+        let (jvurl, jsurl) = missav_urls_for_code("https://missav.ai/dm597/cn/fc2", "EBWH-084");
+        assert_eq!(jvurl, "https://missav.ai/dm597/cn/ebwh-084");
+        assert_eq!(jsurl, "https://missav.ai/dm597/cn/search/EBWH-084");
+    }
+
+    #[test]
+    fn test_parsers_end_to_end() {
+        // cilisousuo list & detail
+        let cili_html = r#"<li class="item"><a class="link" href="/magnet/d001">
+            <div class="result-title"><b>EBWH-111</b></div>
+            <div class="filename">4k2.com@ebwh-111.mp4</div>
+            <div class="size">4.96GB</div></a></li>"#;
+        let items = parse_cilisousuo_list(cili_html, "EBWH-111");
+        assert_eq!(items.len(), 1);
+        assert!(items[0].exact);
+        assert_eq!(items[0].tags, vec!["4K"]);
+        assert_eq!(items[0].detail_path, "/magnet/d001");
+
+        let detail_html = r#"<input id="input-magnet" value="magnet:?xt=urn:btih:48a1ca02f7fbcf006949540023d0f400a2501400&amp;dn=test"><dt>发布日期：</dt><dd>2026-10-08</dd>"#;
+        let d = parse_cilisousuo_detail(detail_html);
+        assert!(d.magnet.contains("&dn=test"));
+        assert_eq!(d.date, "2026-10-08");
+
+        // JavBus movie & magnets
+        let jb_movie = "var gid = 53531156993; var uc = 0; var img = '/pics/a.jpg'; var lang = 'zh';";
+        let mv = parse_javbus_movie(jb_movie).unwrap();
+        assert_eq!(mv.gid, "53531156993");
+
+        let jb_mags = r#"<tr><td><a href="magnet:?xt=urn:btih:48a1ca02f7fbcf006949540023d0f400a2501400">EBWH-111-4K<a class="btn btn-primary">高清</a><a class="btn btn-warning">字幕</a></a></td><td>5.5GB</td><td>2026-12-01</td></tr>"#;
+        let mags = parse_javbus_magnets(jb_mags);
+        assert_eq!(mags.len(), 1);
+        assert_eq!(mags[0].name, "EBWH-111-4K");
+        assert_eq!(mags[0].tags, vec!["高清", "字幕", "4K"]);
+
+        // ltxlib movie & resources
+        let ltx_html = r#"<script id="__LTX_INIT__" type="application/json">{"mode":"movie","gated":false,"firstPage":{"items":[{"code":"EBWH-111","title_zh":"测试影片","link":"ed2k://|file|EBWH-111.mp4|5888010240|0123456789abcdef0123456789abcdef|/","added_at":1795003200000}]}}</script>"#;
+        let lp = parse_ltx_movie(ltx_html, "ebwh111").unwrap();
+        assert!(!lp.gated);
+        let item = lp.item.unwrap();
+        let res = ltx_resources(&item);
+        assert_eq!(res.len(), 1);
+        let row = ltx_row(&res[0], "测试影片", "l0".into());
+        assert_eq!(row.state, "ready");
+        assert_eq!(row.tags, vec!["ed2k"]);
+        assert_eq!(row.size_text, "5.48GB");
+    }
+}

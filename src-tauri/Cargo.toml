@@ -1,0 +1,36 @@
+[package]
+name = "filmbox-tauri"
+version = "1.0.0"
+description = "FilmBox 影音工具箱（可扩展桌面工具集合：视频下载 + 视频分类/AI检测）"
+authors = ["Aimer1210"]
+license = "MIT"
+edition = "2021"
+
+[lib]
+name = "filmbox_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "deflate"] }
+regex = "1"
+url = "2"
+urlencoding = "2"
+encoding_rs = "0.8"
+chrono = "0.4"
+rand = "0.8"
+winreg = "0.52"
+rfd = "0.18"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

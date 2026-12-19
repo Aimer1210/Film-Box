@@ -1,0 +1,4731 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>视频下载</title>
+<style>
+  :root {
+    --canvas: #f5f5f7;
+    --bg: #ffffff;
+    --bg-soft: #f2f2f7;
+    --bg-hover: rgba(0, 0, 0, 0.032);
+    --bar-bg: rgba(245, 245, 247, 0.86);
+    --seg-bg: rgba(118, 118, 128, 0.12);
+    --seg-active: #ffffff;
+    --col-bg: rgba(255, 255, 255, 0.62);
+    --head-bg: #f6f7fa;
+    --head-hover: #eef0f5;
+    --border: rgba(0, 0, 0, 0.10);
+    --card-border: rgba(0, 0, 0, 0.08);
+    --divider: rgba(0, 0, 0, 0.06);
+    --text-1: #1d1d1f;
+    --text-2: #515154;
+    --text-3: #86868b;
+    --primary: #007aff;
+    --primary-hover: #0066d6;
+    --focus-ring: rgba(0, 122, 255, 0.24);
+    --green: #1d8348;
+    --green-solid: #34c759;
+    --green-bg: rgba(52, 199, 89, 0.12);
+    --green-bd: rgba(52, 199, 89, 0.32);
+    --blue-bg: rgba(0, 122, 255, 0.11);
+    --blue-bd: rgba(0, 122, 255, 0.26);
+    --amber: #b45309;
+    --amber-bg: rgba(255, 149, 0, 0.12);
+    --amber-bd: rgba(255, 149, 0, 0.30);
+    --red: #d70015;
+    --red-bg: rgba(255, 59, 48, 0.11);
+    --red-bd: rgba(255, 59, 48, 0.30);
+    --purple: #8944ab;
+    --purple-bg: rgba(175, 82, 222, 0.12);
+    --near-bg: rgba(118, 118, 128, 0.12);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.035);
+    --pop-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+    --scroll-thumb: rgba(0, 0, 0, 0.18);
+    --scroll-thumb-hover: rgba(0, 0, 0, 0.30);
+    --mono: "SF Mono", Consolas, "Cascadia Mono", "Microsoft YaHei", monospace;
+  }
+  html[data-theme="dark"] {
+    --canvas: #1c1c1e;
+    --bg: #2c2c2e;
+    --bg-soft: #242426;
+    --bg-hover: rgba(255, 255, 255, 0.05);
+    --bar-bg: rgba(34, 34, 36, 0.88);
+    --seg-bg: rgba(118, 118, 128, 0.24);
+    --seg-active: #3a3a3c;
+    --col-bg: rgba(44, 44, 46, 0.56);
+    --head-bg: #323236;
+    --head-hover: #3a3a3f;
+    --border: rgba(255, 255, 255, 0.12);
+    --card-border: rgba(255, 255, 255, 0.09);
+    --divider: rgba(255, 255, 255, 0.07);
+    --text-1: #f5f5f7;
+    --text-2: #aeaeb2;
+    --text-3: #8e8e93;
+    --primary: #0a84ff;
+    --primary-hover: #2492ff;
+    --focus-ring: rgba(10, 132, 255, 0.32);
+    --green: #30d158;
+    --green-solid: #30d158;
+    --green-bg: rgba(48, 209, 88, 0.16);
+    --green-bd: rgba(48, 209, 88, 0.34);
+    --blue-bg: rgba(10, 132, 255, 0.18);
+    --blue-bd: rgba(10, 132, 255, 0.35);
+    --amber: #ff9f0a;
+    --amber-bg: rgba(255, 159, 10, 0.16);
+    --amber-bd: rgba(255, 159, 10, 0.34);
+    --red: #ff453a;
+    --red-bg: rgba(255, 69, 58, 0.16);
+    --red-bd: rgba(255, 69, 58, 0.34);
+    --purple: #bf5af2;
+    --purple-bg: rgba(191, 90, 242, 0.18);
+    --near-bg: rgba(142, 142, 147, 0.20);
+    --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    --pop-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+    --scroll-thumb: rgba(255, 255, 255, 0.20);
+    --scroll-thumb-hover: rgba(255, 255, 255, 0.34);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    color: var(--text-1);
+    background: var(--canvas);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    border: 1px solid var(--border);
+  }
+  html[data-embedded="1"] body { border: 0; }
+  html[data-embedded="1"] header { height: 44px; }
+  html[data-embedded="1"] .traffic,
+  html[data-embedded="1"] #btnTheme { display: none !important; }
+
+  /* ---------- macOS 风格顶栏 ---------- */
+  header {
+    height: 50px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--bar-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    user-select: none;
+  }
+  .title-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+  .win-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .traffic { display: flex; align-items: center; gap: 8px; }
+  .tl {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 0.5px solid rgba(0, 0, 0, 0.14);
+    padding: 0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    color: transparent;
+    transition: filter .12s, color .12s;
+  }
+  .tl-close { background: #ff5f57; }
+  .tl-min { background: #febc2e; }
+  .tl-max { background: #28c840; }
+  .traffic:hover .tl { color: rgba(0, 0, 0, 0.62); }
+  .tl:active { filter: brightness(0.88); }
+  .app-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-1);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .app-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    background: linear-gradient(145deg, #2196f3, #007aff);
+    box-shadow: 0 1px 3px rgba(0, 122, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 11px;
+  }
+
+  /* macOS 分段控制器页签 */
+  .tabs {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--seg-bg);
+  }
+  .tab {
+    height: 26px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-2);
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+    transition: background .18s, color .18s, box-shadow .18s;
+  }
+  .tab:hover { color: var(--text-1); }
+  .tab.active {
+    background: var(--seg-active);
+    color: var(--text-1);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+  }
+
+  .win-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+  .env {
+    max-width: 240px;
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: all .15s;
+  }
+  .env:hover { filter: brightness(0.97); }
+  .env.warn { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber); }
+  .env.ok { background: var(--green-bg); border-color: var(--green-bd); color: var(--green); }
+  .env.upd { background: var(--blue-bg); border-color: var(--blue-bd); color: var(--primary); font-weight: 600; }
+  .upd-box {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--blue-bd);
+    background: var(--blue-bg);
+    font-size: 12px;
+  }
+  .upd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .upd-title { font-weight: 600; color: var(--text-1); }
+  .upd-notes {
+    margin-top: 6px;
+    white-space: pre-wrap;
+    color: var(--text-2);
+    font-size: 11.5px;
+    line-height: 1.6;
+    max-height: 160px;
+    overflow-y: auto;
+  }
+  .upd-prog { margin-top: 8px; }
+  .upd-bar { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: 4px; }
+  .upd-fill { height: 100%; background: var(--primary); border-radius: 999px; transition: width .15s; }
+  .theme-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex-shrink: 0;
+    transition: all .15s;
+  }
+  .theme-btn:hover { color: var(--text-1); border-color: var(--primary); }
+
+  main { flex: 1; overflow-y: auto; padding: 16px 20px 14px; }
+  main::-webkit-scrollbar { width: 8px; height: 8px; }
+  main::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; }
+  main::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+  main::-webkit-scrollbar-track { background: transparent; }
+  .pane { max-width: 980px; margin: 0 auto; }
+  .pane.wide { max-width: none; margin: 0; }
+  .results { min-height: 120px; }
+
+  /* ---------- Spotlight 风格搜索栏 ---------- */
+  .search-bar { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+  .mode-seg {
+    display: inline-flex;
+    align-items: center;
+    height: 38px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--seg-bg);
+    border: 1px solid var(--border);
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .mode-seg .mbtn {
+    height: 30px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all .15s;
+  }
+  .mode-seg .mbtn:hover { color: var(--text-1); }
+  .mode-seg .mbtn.on {
+    background: var(--seg-active);
+    color: var(--primary);
+    box-shadow: var(--seg-shadow);
+  }
+  .mode-seg .mbtn.on[data-mode="fc2"] {
+    color: var(--purple);
+  }
+  .input-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+  .search-ico {
+    position: absolute;
+    left: 12px;
+    color: var(--text-3);
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+  }
+  #code {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    padding: 0 36px 0 36px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 13.5px;
+    color: var(--text-1);
+    background: var(--bg);
+    outline: none;
+    font-family: inherit;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  #code:focus { border-color: var(--primary); box-shadow: 0 0 0 3.5px var(--focus-ring); }
+  #code::placeholder { color: var(--text-3); font-size: 12.5px; }
+  .hist-btn {
+    position: absolute;
+    right: 3px;
+    top: 3px;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-3);
+    cursor: pointer;
+    font-size: 11px;
+    transition: background .15s, color .15s;
+  }
+  .hist-btn:hover, .hist-btn.show { background: var(--bg-soft); color: var(--text-1); }
+  .hist-pop {
+    position: absolute;
+    top: 42px;
+    left: 0;
+    right: 0;
+    z-index: 25;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    box-shadow: var(--pop-shadow);
+    max-height: 300px;
+    overflow-y: auto;
+    display: none;
+    padding: 5px;
+  }
+  .hist-pop.show { display: block; }
+  .hist-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    cursor: pointer;
+    user-select: text;
+    transition: background .12s;
+  }
+  .hist-item:hover { background: var(--blue-bg); }
+  .hist-item time { color: var(--text-3); font-size: 11px; flex-shrink: 0; }
+  .hist-item.clear { color: var(--text-3); justify-content: center; border-top: 1px solid var(--divider); margin-top: 3px; padding-top: 8px; border-radius: 0 0 7px 7px; }
+  .hist-item.clear:hover { color: var(--red); background: var(--red-bg); }
+  .hist-empty { padding: 14px; text-align: center; color: var(--text-3); font-size: 12px; }
+
+  .chips { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chips-label { font-size: 12px; font-weight: 500; color: var(--text-2); margin-right: 2px; }
+  .chip {
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all .15s;
+  }
+  .chip:hover { border-color: var(--primary); color: var(--text-1); }
+  .chip.on { background: var(--blue-bg); border-color: var(--blue-bd); color: var(--primary); font-weight: 600; }
+  .chip .tick { font-size: 8px; line-height: 1; }
+  .chips-hint { font-size: 11px; color: var(--text-3); }
+
+  /* ---------- 快捷筛选条 + 自定义筛选 + 智能预选 ---------- */
+  .filter-wrap { position: relative; margin-bottom: 12px; }
+  .filter-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .filter-bar .chips-label { font-size: 12px; font-weight: 500; color: var(--text-2); margin-right: 2px; }
+  .fchip {
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all .14s;
+  }
+  .fchip:hover { border-color: var(--primary); color: var(--text-1); }
+  .fchip.on { background: var(--blue-bg); border-color: var(--blue-bd); color: var(--primary); font-weight: 600; }
+  .fchip.custom.exclude.on { background: var(--red-bg); border-color: var(--red-bd); color: var(--red); }
+  .fchip.custom.size.on { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber); }
+  .fchip.custom { padding-right: 5px; }
+  .fchip .fdel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    font-size: 11px;
+    line-height: 1;
+    color: var(--text-3);
+    margin-left: 1px;
+    transition: background .12s, color .12s;
+  }
+  .fchip .fdel:hover { background: rgba(255, 59, 48, 0.16); color: var(--red); }
+  .fchip.add-cf { border-style: dashed; color: var(--text-3); }
+  .fchip.add-cf:hover, .fchip.add-cf.open { border-style: solid; border-color: var(--primary); color: var(--primary); background: var(--blue-bg); }
+  .fchip.clear-f { border-color: transparent; background: transparent; color: var(--text-3); padding: 0 6px; font-size: 11px; }
+  .fchip.clear-f:hover { color: var(--red); background: var(--red-bg); border-color: transparent; }
+  .fchip.skip.on { background: var(--green-bg); border-color: var(--green-bd); color: var(--green); }
+  .fchip.smart {
+    margin-left: auto;
+    background: var(--purple-bg);
+    border-color: rgba(175, 82, 222, 0.28);
+    color: var(--purple);
+    font-weight: 600;
+  }
+  .fchip.smart:hover:not(:disabled) { filter: brightness(0.95); }
+  .fchip:disabled { opacity: .45; cursor: not-allowed; }
+  .fsep { width: 1px; height: 14px; background: var(--border); margin: 0 3px; flex-shrink: 0; }
+  .filter-empty { padding: 16px 12px; text-align: center; font-size: 11.5px; color: var(--text-3); }
+
+  /* 视图模式分段切换（按来源分组 / 合并优选） */
+  .view-seg {
+    display: inline-flex;
+    align-items: center;
+    background: var(--seg-bg);
+    padding: 2px;
+    border-radius: 999px;
+    gap: 1px;
+  }
+  .view-seg .vbtn {
+    height: 20px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all .14s;
+  }
+  .view-seg .vbtn:hover { color: var(--text-1); }
+  .view-seg .vbtn.on {
+    background: var(--seg-active);
+    color: var(--text-1);
+    font-weight: 600;
+    box-shadow: var(--seg-shadow);
+  }
+
+  /* 合并优选视图样式 */
+  .group.merged-group .group-head { border-left-color: var(--purple); cursor: default; }
+  .group.merged-group .group-head:hover { background: var(--head-bg); }
+  .group.merged-group .group-body { max-height: min(640px, calc(100vh - 210px)); }
+  .m-sources {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px 10px;
+    background: var(--bg-soft);
+    border-bottom: 1px solid var(--divider);
+    font-size: 11px;
+  }
+  .msrc {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    font-size: 10.5px;
+    line-height: 15px;
+  }
+  .msrc .mdot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .msrc.s-cilisousuo .mdot { background: #007aff; }
+  .msrc.s-javbus .mdot { background: #ff9500; }
+  .msrc.s-ltxlib .mdot { background: #34c759; }
+  .msrc.s-javdb .mdot { background: #af52de; }
+  .msrc.s-missav .mdot { background: #ff2d55; }
+  .msrc.st-bad { border-color: var(--red-bd); background: var(--red-bg); color: var(--red); }
+  .msrc.st-run { border-color: var(--blue-bd); color: var(--primary); }
+  .msrc .mini { height: 18px; padding: 0 6px; font-size: 10px; margin-left: 2px; border-radius: 4px; }
+  .src-badge {
+    font-size: 9.5px;
+    font-weight: 500;
+    padding: 0 5px;
+    line-height: 16px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text-2);
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .src-badge.multi {
+    border-color: rgba(175, 82, 222, 0.30);
+    background: var(--purple-bg);
+    color: var(--purple);
+    font-weight: 600;
+  }
+  .m-more-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--divider);
+    font-size: 11px;
+    color: var(--text-3);
+  }
+  .m-more-bar .mini { height: 22px; padding: 0 8px; font-size: 11px; }
+
+  /* macOS 自定义筛选浮层 */
+  .cf-pop {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    width: 376px;
+    max-width: calc(100vw - 36px);
+    z-index: 30;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    box-shadow: var(--pop-shadow);
+    padding: 13px 14px;
+    display: none;
+  }
+  .cf-pop.show { display: block; }
+  .cf-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .cf-title { font-size: 12.5px; font-weight: 600; color: var(--text-1); }
+  .cf-seg {
+    display: inline-flex;
+    background: var(--seg-bg);
+    padding: 2px;
+    border-radius: 8px;
+    gap: 2px;
+    margin-bottom: 10px;
+    width: 100%;
+  }
+  .cf-seg button {
+    flex: 1;
+    height: 26px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all .14s;
+  }
+  .cf-seg button.on {
+    background: var(--seg-active);
+    color: var(--text-1);
+    font-weight: 600;
+    box-shadow: var(--seg-shadow);
+  }
+  .cf-field { margin-bottom: 9px; }
+  .cf-field label { display: block; font-size: 11px; color: var(--text-2); margin-bottom: 4px; font-weight: 500; }
+  .cf-input {
+    width: 100%;
+    height: 31px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-soft);
+    color: var(--text-1);
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .14s, box-shadow .14s, background .14s;
+  }
+  .cf-input:focus { border-color: var(--primary); background: var(--bg); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .cf-size-row { display: flex; align-items: center; gap: 8px; }
+  .cf-size-row .cf-input { flex: 1; min-width: 0; }
+  .cf-size-row span { font-size: 11.5px; color: var(--text-3); flex-shrink: 0; }
+  .cf-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .cf-actions .btn { height: 29px; padding: 0 13px; font-size: 12px; border-radius: 7px; }
+  .cf-presets { margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--divider); }
+  .cf-presets-label { font-size: 11px; color: var(--text-3); margin-bottom: 6px; }
+  .cf-presets-list { display: flex; flex-wrap: wrap; gap: 5px; }
+  .cf-preset {
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text-2);
+    font-size: 11px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all .12s;
+  }
+  .cf-preset:hover { border-color: var(--primary); color: var(--primary); background: var(--blue-bg); }
+
+  /* ---------- 本地已有跳过卡片 ---------- */
+  .gcol.local-skipped { border-color: var(--green-bd); opacity: .92; }
+  .skip-card {
+    border: 1px dashed var(--green-bd);
+    border-radius: 11px;
+    background: var(--bg);
+    padding: 18px 14px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .skip-card .skip-title { font-size: 12.5px; font-weight: 600; color: var(--green); }
+  .skip-card .skip-sub { font-size: 11.5px; color: var(--text-3); line-height: 1.5; }
+  .col-sum.mute { color: var(--text-3); }
+
+  .local { border: 1px solid var(--card-border); border-radius: 10px; margin-bottom: 12px; overflow: hidden; background: var(--bg); box-shadow: var(--card-shadow); }
+  .local-sum {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--text-2);
+    background: var(--bg);
+    cursor: pointer;
+    user-select: none;
+  }
+  .local.has .local-sum { color: var(--green); background: var(--green-bg); }
+  .local.has { border-color: var(--green-bd); }
+  .local.fail .local-sum { color: var(--amber); background: var(--amber-bg); cursor: default; }
+  .local.fail { border-color: var(--amber-bd); }
+  .local.busy .local-sum { cursor: default; }
+  .local-sum b { font-weight: 600; }
+  .local-sum .arrow { margin-left: auto; font-size: 10px; transition: transform .15s; }
+  .local.open .arrow { transform: rotate(180deg); }
+  .local-list { max-height: 190px; overflow-y: auto; display: none; }
+  .local.open .local-list { display: block; }
+  .local-row { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--divider); font-size: 12px; }
+  .local-row:hover { background: var(--bg-hover); }
+  .local-row .name { flex-shrink: 1; min-width: 0; max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+  .local-row .lsize, .col-local-row .lsize { font-size: 11px; color: var(--text-2); flex-shrink: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .local-row .dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 11px; user-select: text; }
+
+  .notice {
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--amber-bd);
+    font-size: 12px;
+    margin-bottom: 12px;
+    background: var(--amber-bg);
+    color: var(--amber);
+    line-height: 1.6;
+  }
+
+  .group {
+    margin-bottom: 14px;
+    border: 1px solid var(--card-border);
+    border-radius: 11px;
+    overflow: hidden;
+    background: var(--bg);
+    box-shadow: var(--card-shadow);
+  }
+  .group:last-child { margin-bottom: 0; }
+
+  /* 批量查询：每个番号一列，列里竖着排各来源的组；番号多于一列时可以左右滚动 */
+  .rgroups.single { display: flex; flex-direction: column; }
+  .rgroups.multi { display: flex; align-items: flex-start; gap: 28px; overflow-x: auto; padding-bottom: 10px; }
+  .rgroups.multi::-webkit-scrollbar { height: 7px; }
+  .rgroups.multi::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; }
+  .gcol {
+    flex: 1 1 300px;
+    min-width: 256px;
+    max-width: 340px;
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    background: var(--col-bg);
+    padding: 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  }
+  .rgroups.single .gcol { flex: 1 1 auto; min-width: 0; max-width: none; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  .rgroups.single .col-head, .rgroups.single .col-local { display: none; }
+  .col-head { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; padding: 0 2px; overflow: hidden; }
+  .col-code { font-weight: 650; font-size: 12.5px; letter-spacing: -0.01em; flex-shrink: 0; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+  .loc { font-size: 10.5px; line-height: 18px; padding: 0 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--text-3); white-space: nowrap; flex-shrink: 0; background: var(--bg); font-family: inherit; }
+  .loc.has { color: var(--green); border-color: var(--green-bd); background: var(--green-bg); cursor: pointer; font-weight: 500; }
+  .loc.has:hover { filter: brightness(0.95); }
+  .loc.warn { color: var(--amber); border-color: var(--amber-bd); background: var(--amber-bg); }
+  .col-local:empty { display: none; }
+  .col-local { margin-bottom: 8px; border: 1px solid var(--green-bd); border-radius: 9px; background: var(--bg); overflow: hidden; }
+  .col-local-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; background: var(--green-bg); font-size: 11px; color: var(--green); font-weight: 500; }
+  .col-local-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-top: 1px solid var(--divider); font-size: 11px; }
+  .col-local-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+  .col-local .mini { height: 21px; padding: 0 7px; font-size: 10.5px; }
+  .col-sum { font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .col-sum.running { color: var(--primary); }
+  .col-sum.ok { color: var(--green); }
+  .col-sum.bad { color: var(--red); }
+
+  /* 窄列里的紧凑排版：资源名和副标题各占一行（超出省略，悬停看全），标签/体积/日期靠左、按钮靠右排在第二行 */
+  .rgroups.multi .group { margin-bottom: 18px; }
+  .rgroups.multi .group:last-child { margin-bottom: 0; }
+  .rgroups.multi .group-head { padding: 7px 9px; gap: 5px; }
+  .rgroups.multi .group-head .gname { font-size: 11.5px; }
+  .rgroups.multi .group-head .st, .rgroups.multi .group-head .note, .rgroups.multi .group-head .ms { font-size: 10.5px; line-height: 15px; }
+  .rgroups.multi .row { flex-wrap: wrap; gap: 4px; row-gap: 5px; padding: 6px 8px; font-size: 11px; }
+  .rgroups.multi .row .rtop { flex: 1 1 100%; gap: 6px; }
+  .rgroups.multi .row .rname { font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rgroups.multi .row .rsub { font-size: 10.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rgroups.multi .tag { font-size: 9.5px; padding: 0 5px; line-height: 16px; border-radius: 4px; }
+  .rgroups.multi .row .size { min-width: 0; width: auto; text-align: left; font-size: 11px; }
+  .rgroups.multi .row .date { width: auto; text-align: left; font-size: 10.5px; }
+  .rgroups.multi .row .mini { height: 21px; padding: 0 7px; font-size: 10.5px; border-radius: 5px; }
+  .rgroups.multi .row [data-act="send"] { margin-left: auto; }
+  .rgroups.multi .row .st { max-width: 100%; font-size: 10.5px; margin-left: auto; }
+  .rgroups.multi .cands { padding: 7px 8px; font-size: 11px; }
+
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    cursor: pointer;
+    user-select: none;
+    background: var(--head-bg);
+    border-bottom: 1px solid var(--divider);
+    border-left: 3px solid var(--primary);
+    flex-wrap: wrap;
+    transition: background .12s;
+  }
+  .group-head:hover { background: var(--head-hover); }
+  .group.collapsed .group-head { border-bottom: 0; }
+  .group[data-src="cilisousuo"] .group-head { border-left-color: #007aff; }
+  .group[data-src="javbus"] .group-head { border-left-color: #ff9500; }
+  .group[data-src="ltxlib"] .group-head { border-left-color: #34c759; }
+  .group[data-src="javdb"] .group-head { border-left-color: #af52de; }
+  .group[data-src="missav"] .group-head { border-left-color: #ff2d55; }
+  .group-head .gname { font-weight: 600; font-size: 12.5px; letter-spacing: -0.01em; }
+  .group-head .st { font-size: 11.5px; line-height: 17px; font-weight: 500; }
+  .group-head .st.bad { min-width: 0; flex-shrink: 1; line-height: 1.6; }
+  .group-head .note { font-size: 11px; color: var(--text-3); line-height: 17px; }
+  .group-head .ms { margin-left: auto; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .group-head .arrow { font-size: 9px; color: var(--text-3); transition: transform .18s; }
+  .group.collapsed .arrow { transform: rotate(-90deg); }
+  .group.collapsed .group-body, .group.collapsed .cands { display: none; }
+
+  .group-body { position: relative; max-height: min(var(--batch, 520px), calc(100vh - 130px)); overflow-y: auto; }
+  .group-body::-webkit-scrollbar { width: 5px; }
+  .group-body::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 3px; }
+  .gmore { padding: 8px 10px; border-top: 1px solid var(--divider); font-size: 11.5px; color: var(--text-3); text-align: center; user-select: none; }
+  .gmore.load { color: var(--primary); cursor: pointer; font-weight: 500; }
+  .gmore.load:hover { background: var(--bg-hover); }
+  .st.more { color: var(--primary); }
+
+  .st.running { color: var(--primary); display: inline-flex; align-items: center; }
+  .st.running::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border: 2px solid var(--blue-bd);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    margin-right: 6px;
+    animation: spin .75s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .st.ok { color: var(--green); }
+  .st.mute { color: var(--text-3); }
+  .st.bad { color: var(--red); }
+
+  .row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--divider); font-size: 12px; transition: background .1s; }
+  .row:first-child { border-top: 0; }
+  .row:hover { background: var(--bg-hover); }
+  .row.picked { background: var(--blue-bg); }
+  .row.picked:hover { background: var(--blue-bg); }
+  .row.pending { opacity: .72; }
+  .row.failed .rname { color: var(--text-2); }
+  .row .rtop { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .row .rchk { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; flex-shrink: 0; margin: 0; }
+  .row .rmain { flex: 1; min-width: 0; }
+  .row .rname { font-size: 12.5px; font-weight: 450; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+  .row .rsub { font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; user-select: text; }
+  .tag { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 5px; flex-shrink: 0; line-height: 16px; }
+  .tag.t4k { background: var(--purple-bg); color: var(--purple); }
+  .tag.t1080, .tag.thd { background: var(--blue-bg); color: var(--primary); }
+  .tag.tsub { background: var(--amber-bg); color: var(--amber); }
+  .tag.tunc { background: var(--red-bg); color: var(--red); }
+  .tag.tnear { background: var(--near-bg); color: var(--text-2); }
+  .tag.ted2k { background: var(--green-bg); color: var(--green); }
+  .tag.tonline { background: var(--purple-bg); color: var(--purple); }
+  .tag.tpack { background: var(--amber-bg); color: var(--amber); border: 1px dashed var(--amber-bd); }
+  .tag.tsmall { background: var(--near-bg); color: var(--text-3); border: 1px dashed var(--border); }
+  .mode-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text-2);
+    flex-shrink: 0;
+    font-family: inherit;
+    cursor: pointer;
+    outline: none;
+  }
+  .mode-badge:focus { box-shadow: 0 0 0 2.5px var(--focus-ring); }
+  .mode-badge option { background: var(--bg); color: var(--text-1); font-weight: 500; }
+  .mode-badge.m-jav { border-color: var(--blue-bd); background: var(--blue-bg); color: var(--primary); }
+  .mode-badge.m-fc2 { border-color: var(--purple-bd); background: var(--purple-bg); color: var(--purple); }
+  .mode-badge.m-both { border-color: var(--green-bd); background: var(--green-bg); color: var(--green); }
+  .row .size { font-size: 11.5px; color: var(--text-2); flex-shrink: 0; min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+  .row .date { font-size: 11.5px; color: var(--text-3); flex-shrink: 0; width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
+  .row .st { flex-shrink: 0; font-size: 11.5px; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .st.bad { white-space: normal; }
+
+  .mini {
+    height: 25px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-2);
+    cursor: pointer;
+    font-family: inherit;
+    flex-shrink: 0;
+    white-space: nowrap;
+    transition: all .12s;
+  }
+  .mini:hover { background: var(--bg-soft); color: var(--text-1); }
+  .mini.primary {
+    background: var(--primary);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(0, 122, 255, 0.22);
+  }
+  .mini.primary:hover { background: var(--primary-hover); }
+  .mini.done { background: var(--green-bg); border-color: var(--green-bd); color: var(--green); box-shadow: none; }
+  .mini.danger { color: var(--red); border-color: var(--red-bd); }
+  .mini.danger:hover { background: var(--red-bg); color: var(--red); }
+  .mini:disabled { opacity: .48; cursor: default; }
+  .cands {
+    padding: 8px 12px;
+    border-top: 1px solid var(--divider);
+    font-size: 12px;
+    color: var(--text-2);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .empty { text-align: center; color: var(--text-3); padding: 64px 20px; font-size: 13px; line-height: 2; }
+  .empty .big { font-size: 34px; display: block; margin-bottom: 10px; opacity: .42; }
+  .fatal { padding: 40px 24px; color: var(--red); font-size: 13px; line-height: 1.9; }
+
+  /* ---------- macOS 系统设置风格：来源页 / 设置页 ---------- */
+  .card {
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    margin-bottom: 14px;
+    overflow: hidden;
+    background: var(--bg);
+    box-shadow: var(--card-shadow);
+  }
+  .card-head { display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: var(--head-bg); border-bottom: 1px solid var(--divider); }
+  .card-head .cname { font-weight: 600; font-size: 13.5px; }
+  .card-head .cdesc { font-size: 11.5px; color: var(--text-3); }
+  .switch { position: relative; width: 38px; height: 22px; flex-shrink: 0; margin-left: auto; }
+  .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+  .switch .track { position: absolute; inset: 0; background: rgba(120, 120, 128, 0.28); border-radius: 999px; transition: background .2s; }
+  .switch .knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    background: #fff;
+    border-radius: 50%;
+    transition: left .2s cubic-bezier(0.3, 1.3, 0.4, 1);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+  }
+  .switch input:checked ~ .track { background: var(--green-solid); }
+  .switch input:checked ~ .knob { left: 18px; }
+  .switch input:focus-visible ~ .track { box-shadow: 0 0 0 3px var(--focus-ring); }
+  .card-body { padding: 12px 14px; }
+  .frow { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+  .frow > label { width: 58px; flex-shrink: 0; font-size: 12px; font-weight: 500; color: var(--text-2); line-height: 30px; white-space: nowrap; }
+  .frow textarea {
+    flex: 1;
+    min-width: 0;
+    height: 54px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    font-family: var(--mono);
+    color: var(--text-1);
+    background: var(--bg-soft);
+    outline: none;
+    resize: vertical;
+    line-height: 1.5;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .frow textarea:focus { border-color: var(--primary); background: var(--bg); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .frow input[type=number], .frow select {
+    height: 30px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 12px;
+    background: var(--bg-soft);
+    color: var(--text-1);
+    outline: none;
+    font-family: inherit;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .frow input[type=number]:focus, .frow select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .frow select { height: 30px; min-width: 140px; }
+  .frow input[type=number] { width: 82px; }
+  .fhint { font-size: 11px; color: var(--text-3); line-height: 1.6; margin: -4px 0 10px 68px; }
+  .cookie-box { border-top: 1px dashed var(--border); margin-top: 6px; padding-top: 12px; }
+  .cookie-title { font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+  .cookie-status { font-size: 12px; color: var(--text-2); margin-bottom: 8px; line-height: 1.7; word-break: break-all; }
+  .cookie-status.missing { color: var(--amber); }
+  .mono { font-family: var(--mono); font-size: 11.5px; }
+  .cookie-preview { font-size: 11.5px; color: var(--green); margin-top: 6px; line-height: 1.6; word-break: break-all; }
+  .cookie-preview.bad { color: var(--red); }
+  .actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .actions .gap { flex: 1; }
+
+  .btn {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--text-1);
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    transition: all .14s;
+  }
+  .btn:hover { background: var(--bg-soft); }
+  .btn.primary {
+    background: var(--primary);
+    border-color: transparent;
+    color: #fff;
+    font-weight: 600;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 3px rgba(0, 122, 255, 0.30);
+  }
+  .btn.primary:hover { background: var(--primary-hover); }
+  .btn.stop { background: var(--red-bg); border-color: var(--red-bd); color: var(--red); }
+  .btn.stop:hover { filter: brightness(0.96); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .card .btn, #pane-settings .btn { height: 31px; padding: 0 14px; font-size: 12.5px; border-radius: 8px; }
+
+  .kv {
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 14px;
+    background: var(--bg);
+    box-shadow: var(--card-shadow);
+  }
+  .kv-row { display: flex; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--divider); font-size: 12.5px; }
+  .kv-row:first-child { border-top: 0; }
+  .kv-row dt { width: 96px; flex-shrink: 0; color: var(--text-2); font-weight: 500; }
+  .kv-row dd { flex: 1; min-width: 0; line-height: 1.6; user-select: text; word-break: break-all; }
+  .kv-row dd .mini { margin-left: 8px; }
+  .ok-text { color: var(--green); font-weight: 500; }
+  .warn-text { color: var(--amber); font-weight: 500; }
+  .bad-text { color: var(--red); font-weight: 500; }
+  .sec-title { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.03em; margin: 16px 0 8px 4px; }
+  .help { font-size: 12px; color: var(--text-2); line-height: 1.85; padding: 0 4px; }
+  .help ol { padding-left: 20px; }
+  .help code { font-family: var(--mono); font-size: 11.5px; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(28, 28, 30, 0.90);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 9px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+    opacity: 0;
+    transition: all .2s cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
+    max-width: 82%;
+    text-align: center;
+    line-height: 1.6;
+    z-index: 40;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  body.has-batch main { padding-bottom: 86px; }
+  body.has-batch .toast { bottom: 78px; }
+
+  /* ---------- 底部 macOS 毛玻璃批量操作栏 ---------- */
+  .batch-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%) translateY(16px);
+    background: var(--glass-bg);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 8px 12px 8px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: all .22s cubic-bezier(0.2, 0.8, 0.2, 1);
+    z-index: 35;
+  }
+  .batch-bar.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+  .batch-count { font-size: 12.5px; font-weight: 600; color: var(--text-1); margin-right: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .batch-bar .btn { height: 30px; padding: 0 13px; font-size: 12px; border-radius: 8px; }
+
+  /* ---------- 设置页：快捷唤醒与托盘 ---------- */
+  .pref-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border-top: 1px solid var(--divider); }
+  .pref-row:first-child { border-top: 0; }
+  .pref-info { flex: 1; min-width: 0; }
+  .pref-title { font-size: 13px; font-weight: 550; color: var(--text-1); margin-bottom: 2px; }
+  .pref-desc { font-size: 11.5px; color: var(--text-3); line-height: 1.5; }
+  .pref-ctrl { display: flex; align-items: center; gap: 7px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .hk-box {
+    min-width: 146px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text-1);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all .15s;
+  }
+  .hk-box:hover { border-color: var(--primary); background: var(--bg); }
+  .hk-box.empty { color: var(--text-3); font-family: inherit; font-weight: 500; }
+  .hk-box.recording {
+    border-color: var(--primary);
+    background: var(--blue-bg);
+    color: var(--primary);
+    font-family: inherit;
+    font-weight: 600;
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .hk-badge { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .hk-badge.ok { background: var(--green-bg); color: var(--green); }
+  .hk-badge.mute { background: var(--bg-soft); color: var(--text-3); }
+  .hk-badge.bad { background: var(--red-bg); color: var(--red); }
+  .hk-err { font-size: 11.5px; color: var(--red); margin-top: 5px; }
+  .pref-num {
+    width: 84px;
+    height: 30px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg-soft);
+    color: var(--text-1);
+    font-size: 12.5px;
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .pref-num:focus { border-color: var(--primary); background: var(--bg); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .pref-unit { font-size: 12px; color: var(--text-2); font-weight: 500; }
+
+  /* ---------- 队列式批量进度条 ---------- */
+  .queue-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid var(--blue-bd);
+    background: var(--blue-bg);
+    font-size: 12px;
+    color: var(--text-1);
+  }
+  .queue-title { font-weight: 600; color: var(--primary); white-space: nowrap; }
+  .queue-meta { font-size: 11.5px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .queue-next-preview { font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
+  .queue-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+
+  /* ---------- 内置验证窗口提示条 ---------- */
+  .auth-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 11px;
+    margin: 8px 0 10px;
+    border-radius: 9px;
+    border: 1px solid var(--blue-bd);
+    background: var(--blue-bg);
+    font-size: 11.5px;
+    color: var(--primary);
+  }
+  .auth-bar .auth-msg { flex: 1; min-width: 180px; line-height: 1.5; }
+  .cookie-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .cookie-head-row .cookie-title { margin-bottom: 0; }
+
+  /* ---------- 来源测速结果条 ---------- */
+  .src-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .src-toolbar .notice { margin-bottom: 0; flex: 1; min-width: 240px; }
+  .src-test-box:empty { display: none; }
+  .src-test-box { padding: 8px 14px; border-top: 1px solid var(--divider); background: var(--bg-soft); font-size: 11.5px; }
+  .src-test-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; flex-wrap: wrap; }
+  .src-test-row .turl { font-family: var(--mono); font-size: 11px; color: var(--text-1); }
+  .src-test-row .tms { font-size: 11px; font-variant-numeric: tabular-nums; padding: 1px 6px; border-radius: 999px; font-weight: 600; }
+  .src-test-row .tms.fast { background: var(--green-bg); color: var(--green); }
+  .src-test-row .tms.slow { background: var(--amber-bg); color: var(--amber); }
+  .src-test-row .tms.bad { background: var(--red-bg); color: var(--red); }
+  .src-test-row .tnote { color: var(--text-2); font-size: 11.5px; }
+
+  /* ---------- 发送记录 & 本地入库回查页 ---------- */
+  .hist-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .hist-toolbar .gap { flex: 1; }
+  .hist-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 9px 13px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--bg);
+    font-size: 12px;
+    color: var(--text-2);
+    box-shadow: var(--card-shadow);
+  }
+  .hist-summary b { font-weight: 600; color: var(--text-1); }
+  .hlist {
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--bg);
+    box-shadow: var(--card-shadow);
+  }
+  .hrow { display: flex; align-items: center; gap: 10px; padding: 9px 13px; border-top: 1px solid var(--divider); font-size: 12px; }
+  .hrow:first-child { border-top: 0; }
+  .hrow:hover { background: var(--bg-hover); }
+  .hcode {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--blue-bg);
+    color: var(--primary);
+    border: 0;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .hcode:hover { filter: brightness(0.95); }
+  .hmain { flex: 1; min-width: 0; }
+  .hname { font-size: 12.5px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+  .hmeta { font-size: 11px; color: var(--text-3); margin-top: 2px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hstat { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+  .hstat.ok { background: var(--green-bg); color: var(--green); }
+  .hstat.miss { background: var(--amber-bg); color: var(--amber); }
+  .hstat.mute { background: var(--bg-soft); color: var(--text-3); font-weight: 500; }
+  .hacts { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<header id="titlebar">
+  <div class="title-row">
+    <div class="win-left">
+      <div class="traffic" title="窗口控制">
+        <button class="tl tl-close" id="btnWinClose" title="关闭">×</button>
+        <button class="tl tl-min" id="btnWinMin" title="最小化">−</button>
+        <button class="tl tl-max" id="btnWinMax" title="最大化 / 还原">+</button>
+      </div>
+      <div class="app-brand">
+        <span class="app-dot">↓</span>
+        <span>视频下载</span>
+      </div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="主功能页签">
+      <button type="button" class="tab active" id="tab-search" role="tab" aria-selected="true" data-tab="search">搜索</button>
+      <button type="button" class="tab" id="tab-history" role="tab" aria-selected="false" data-tab="history">记录</button>
+      <button type="button" class="tab" id="tab-sources" role="tab" aria-selected="false" data-tab="sources">来源</button>
+      <button type="button" class="tab" id="tab-settings" role="tab" aria-selected="false" data-tab="settings">设置</button>
+    </div>
+    <div class="win-right">
+      <button class="env upd" id="updateChip" style="display:none" title="检测到新版本，点击查看更新内容并一键升级"></button>
+      <button class="env" id="envChip" title="运行环境状态，点开看详情">正在检测环境…</button>
+      <button class="theme-btn" id="btnTheme" title="切换浅色 / 深色外观">☾</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- 搜索 -->
+  <section class="pane" id="pane-search" role="tabpanel" aria-labelledby="tab-search">
+    <div class="search-bar">
+      <div class="mode-seg" id="modeSeg" role="radiogroup" aria-label="查询模式" title="一键切换 JAV / FC2 两套查询逻辑（快捷键 Ctrl+Shift+M）">
+        <button type="button" class="mbtn on" data-act="set-mode" data-mode="jav" aria-pressed="true">JAV</button>
+        <button type="button" class="mbtn" data-act="set-mode" data-mode="fc2" aria-pressed="false">FC2</button>
+      </div>
+      <div class="input-wrap">
+        <span class="search-ico" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+        </span>
+        <input id="code" type="text" placeholder="输入或粘贴番号回车查询；支持自动精简（如 EBWH-084-雨宫响），超过 5 个自动进入批量队列" autocomplete="off" spellcheck="false">
+        <button class="hist-btn" id="btnHist" title="最近查询">▼</button>
+        <div class="hist-pop" id="histPop"></div>
+      </div>
+      <button class="btn primary" id="btnSearch">查询</button>
+      <button class="btn" id="btnReset" title="清空这次的查询条件和结果（正在搜索就先停掉）">重置</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="filter-wrap">
+      <div class="filter-bar" id="filterBar"></div>
+      <div class="cf-pop" id="cfPop"></div>
+    </div>
+    <div class="queue-bar" id="queueBar" style="display:none"></div>
+    <div class="local" id="local" style="display:none"></div>
+    <div class="results" id="results"></div>
+  </section>
+
+  <!-- 发送记录与本地入库回查 -->
+  <section class="pane" id="pane-history" role="tabpanel" aria-labelledby="tab-history" style="display:none">
+    <div id="historyView"></div>
+  </section>
+
+  <!-- 来源 -->
+  <section class="pane" id="pane-sources" role="tabpanel" aria-labelledby="tab-sources" style="display:none">
+    <div class="src-toolbar">
+      <div class="notice">
+        这里可以改内置站点的地址、每次展示条数和排序；换域名可一行填一个按顺序试，点「测速」即可检测域名延迟与 Cookie 状态。
+      </div>
+      <button class="btn" id="btnRestoreSources" data-act="restore-sources" style="display:none">恢复默认来源</button>
+      <button class="btn primary" id="btnTestAllSources" data-act="test-all-sources">⚡ 一键测速全部来源</button>
+    </div>
+    <div id="sourceCards"></div>
+  </section>
+
+  <!-- 设置 -->
+  <section class="pane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" style="display:none">
+    <div class="sec-title">常用设置与快捷唤醒</div>
+    <div id="prefCard"></div>
+    <div class="sec-title">运行环境</div>
+    <div id="envList"></div>
+    <div class="help" id="helpText"></div>
+  </section>
+</main>
+
+<div class="batch-bar" id="batchBar">
+  <span class="batch-count" id="batchCount">已选 0 项</span>
+  <button class="btn primary" id="btnBatchSend" data-act="batch-send">一键发给迅雷</button>
+  <button class="btn" id="btnBatchCopy" data-act="batch-copy">批量复制</button>
+  <button class="btn" id="btnBatchClear" data-act="batch-clear">清空</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict'
+
+  var $ = function (id) { return document.getElementById(id) }
+
+  // DevBox 嵌入式桥接（同源复用主壳 __TAURI__ 与主题同步）
+  if (window !== window.parent) {
+    document.documentElement.setAttribute('data-embedded', '1')
+    if (!window.__TAURI__ && window.parent && window.parent.__TAURI__) {
+      window.__TAURI__ = window.parent.__TAURI__
+    }
+    window.addEventListener('message', function (ev) {
+      var d = ev.data || {}
+      if (d.type === 'devbox-theme') {
+        if (d.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark')
+        else document.documentElement.removeAttribute('data-theme')
+      }
+    })
+  }
+  // Tauri v2 后端桥接层（通过 window.__TAURI__ 调用 Rust 命令与订阅搜索事件）
+  var tauri = window.__TAURI__
+  if (!tauri || !tauri.core || !tauri.event) {
+    document.body.innerHTML = '<div class="fatal">未检测到 Tauri 运行环境。<br>请通过桌面客户端启动本界面。</div>'
+    return
+  }
+  var invoke = tauri.core.invoke
+  var listen = tauri.event.listen
+  var searchSeq = 0
+  var activeHandlers = {}
+  var eventsReady = Promise.all([
+    listen('search-proxy', function (ev) {
+      var p = ev.payload || {}
+      var h = activeHandlers[p.searchId]
+      if (h && h.onProxy) h.onProxy(p.info)
+    }),
+    listen('search-state', function (ev) {
+      var p = ev.payload || {}
+      var h = activeHandlers[p.searchId]
+      if (h && h.onState) h.onState(p.code, p.sourceId, p.state || {})
+    }),
+    listen('search-rows', function (ev) {
+      var p = ev.payload || {}
+      var h = activeHandlers[p.searchId]
+      if (h && h.onRows) h.onRows(p.code, p.sourceId, p.rows || [])
+    }),
+    listen('app-wakeup', function (ev) {
+      var p = ev.payload || {}
+      if (typeof onAppWakeup === 'function') onAppWakeup(p)
+    }),
+    listen('cookie-captured', function (ev) {
+      var p = ev.payload || {}
+      if (typeof onCookieCaptured === 'function') onCookieCaptured(p)
+    }),
+    listen('auth-window-closed', function (ev) {
+      var p = ev.payload || {}
+      if (typeof onAuthWindowClosed === 'function') onAuthWindowClosed(p)
+    }),
+    listen('update-progress', function (ev) {
+      var p = ev.payload || {}
+      if (typeof onUpdateProgress === 'function') onUpdateProgress(p)
+    })
+  ])
+
+  var svc = {
+    getConfig: function () { return invoke('get_config') },
+    saveConfig: function (cfg) { return invoke('save_config_cmd', { cfg: cfg }) },
+    clearRecent: function () { return invoke('clear_recent_cmd') },
+    getCookieInfo: function (sourceId) { return invoke('get_cookie_info', { sourceId: sourceId }) },
+    previewCookie: function (text, sourceId) { return invoke('preview_cookie', { text: text, sourceId: sourceId }) },
+    saveCookie: function (sourceId, text) { return invoke('save_cookie_cmd', { sourceId: sourceId, text: text }) },
+    clearCookie: function (sourceId) { return invoke('clear_cookie_cmd', { sourceId: sourceId }) },
+    findExisting: function (code) { return invoke('find_existing_cmd', { code: code }) },
+    sendToHandler: function (link, opts) { return invoke('send_to_handler_cmd', { link: link, name: (opts && opts.name) || '' }) },
+    sendBatchToHandler: function (items) { return invoke('send_batch_to_handler_cmd', { items: items }) },
+    getMarks: function () { return invoke('get_marks_cmd') },
+    saveMarks: function (updates) { return invoke('save_marks_cmd', { updates: updates }) },
+    clearMarks: function () { return invoke('clear_marks_cmd') },
+    openPath: function (path) { return invoke('open_path_cmd', { path: path }) },
+    revealInFolder: function (path) { return invoke('reveal_in_folder_cmd', { path: path }) },
+    getEnvStatus: function () { return invoke('get_env_status_cmd') },
+    getHotkeyStatus: function () { return invoke('get_hotkey_status_cmd') },
+    setHotkey: function (hotkey) { return invoke('set_hotkey_cmd', { hotkey: hotkey }) },
+    suspendHotkey: function () { return invoke('suspend_hotkey_cmd') },
+    resumeHotkey: function () { return invoke('resume_hotkey_cmd') },
+    readClipboard: function () { return invoke('read_clipboard_cmd') },
+    quitApp: function () { return invoke('quit_app_cmd') },
+    openAuthWindow: function (sourceId) { return invoke('open_auth_window_cmd', { sourceId: sourceId }) },
+    captureAuthCookie: function (sourceId) { return invoke('capture_auth_cookie_cmd', { sourceId: sourceId }) },
+    closeAuthWindow: function (sourceId) { return invoke('close_auth_window_cmd', { sourceId: sourceId }) },
+    testSource: function (sourceId) { return invoke('test_source_cmd', { sourceId: sourceId }) },
+    checkUpdate: function () { return invoke('check_update_cmd') },
+    installUpdate: function (downloadUrl, digest) { return invoke('install_update_cmd', { downloadUrl: downloadUrl, digest: digest || '' }) },
+    search: function (codes, options, handlers) {
+      var sid = 's' + (++searchSeq) + '_' + Date.now()
+      var mode = (options && options.mode) || 'jav'
+      activeHandlers[sid] = handlers || {}
+      eventsReady.then(function () {
+        if (!activeHandlers[sid]) return
+        return invoke('start_search_cmd', { searchId: sid, codes: Array.isArray(codes) ? codes : [String(codes || '')], mode: mode })
+      }).catch(function (e) {
+        var h = activeHandlers[sid]
+        if (h && h.onError) h.onError({ reason: String(e) })
+      })
+      return {
+        cancel: function () {
+          delete activeHandlers[sid]
+          invoke('cancel_search_cmd', { searchId: sid }).catch(function () {})
+        },
+        loadMore: function (code, sourceId) {
+          return invoke('load_more_cmd', { searchId: sid, code: code, sourceId: sourceId })
+        }
+      }
+    }
+  }
+  var utools = null
+
+  var SORTS = {
+    cilisousuo: [{ v: 'tags', t: '标识优先（高清/字幕/4K/无码）' }, { v: 'site', t: '站点顺序' }, { v: 'size', t: '体积最大优先' }],
+    javbus: [{ v: 'tags', t: '标识优先（高清/字幕/4K/无码）' }, { v: 'site', t: '站点顺序' }, { v: 'size', t: '体积最大优先' }],
+    ltxlib: [{ v: 'tags', t: '标识优先（高清/字幕/4K/无码）' }, { v: 'site', t: '站点顺序' }, { v: 'size', t: '体积最大优先' }],
+    javdb: [{ v: 'tags', t: '标识优先（高清/字幕/4K/无码）' }, { v: 'site', t: '站点顺序' }, { v: 'size', t: '体积最大优先' }],
+    missav: [{ v: 'site', t: '站点顺序' }]
+  }
+  var DEFAULT_SCOPES = {
+    cilisousuo: 'both',
+    javbus: 'jav',
+    ltxlib: 'jav',
+    javdb: 'fc2',
+    missav: 'fc2'
+  }
+  var DEFAULT_SOURCES = [
+    { id: 'cilisousuo', name: 'cilisousuo', urls: ['https://cilisousuo.cc'], scope: 'both' },
+    { id: 'javbus', name: 'JavBus', urls: ['https://www.javbus.com'], scope: 'jav' },
+    { id: 'ltxlib', name: 'ltxlib', urls: ['https://ltxlib.dpdns.org'], scope: 'jav' },
+    { id: 'javdb', name: 'JavDB', urls: ['https://javdb.com'], scope: 'fc2' },
+    { id: 'missav', name: 'MissAV', urls: ['https://missav.ai/dm597/cn/fc2'], scope: 'fc2' }
+  ]
+  var SOURCE_DESC = {
+    cilisousuo: '磁力搜索站，可以直连。进详情页提取磁力略慢',
+    javbus: '需要开代理，并且要在下面粘贴 Cookie',
+    ltxlib: '需要开代理，并且要在下面粘贴 Cookie（先过人机验证）',
+    javdb: '需要开代理；查看 FC2 详情页磁力需先登录账号保存 Cookie',
+    missav: '在线播放站（无磁力），自动生成播放页/搜索页浏览器直达链接'
+  }
+  // 不开代理访问不了的来源：系统代理没开时提前提醒
+  var PROXY_SOURCES = ['javbus', 'ltxlib', 'javdb', 'missav']
+  // 要粘贴 Cookie 的来源，和各自粘贴框里的说明文字
+  var COOKIE_SOURCES = {
+    javbus: {
+      placeholder: '在 Chrome 里打开 javbus.com 并通过年龄验证 → F12 → Network → 刷新 → 右键第一个请求 → Copy → Copy as cURL，把复制到的内容整段粘到这里',
+      missing: '还没有设置。JavBus 的内容在年龄验证之后，要带上你浏览器里已通过验证的 Cookie 才能访问。',
+      keep: '只保存站点会话这一项，存在本地文件里',
+      dropped: '个论坛登录项'
+    },
+    ltxlib: {
+      placeholder: '在 Chrome 里打开 ltxlib.dpdns.org 并通过人机验证 → 点开任意一部影片 → F12 → Network → 刷新 → 右键第一个请求 → Copy → Copy as cURL，把复制到的内容整段粘到这里',
+      missing: '还没有设置。ltxlib 的链接在人机验证之后，要带上你浏览器里已通过验证的 Cookie 才能访问。',
+      keep: '只保存 ltx_pass 这一项（人机验证的凭证），存在本地文件里',
+      dropped: '个其它 Cookie 项'
+    },
+    javdb: {
+      placeholder: '在 Chrome 里打开 javdb.com 并登录账号 → F12 → Network → 刷新 → 右键第一个请求 → Copy → Copy as cURL，把复制到的内容整段粘到这里',
+      missing: '还没有设置。JavDB 搜索免登录，但查看 FC2 影片详情页的磁力需要已登录账号的 Cookie（推荐直接点上方「内置窗口验证」登录）。',
+      keep: '只保存 JavDB 登录会话项（_jdb_session / remember_user_token），存在本地文件里',
+      dropped: '个其它 Cookie 项'
+    }
+  }
+  var TAG_CLASS = { '4K': 't4k', '1080p': 't1080', '高清': 'thd', '字幕': 'tsub', '无码': 'tunc', '相近': 'tnear', 'ed2k': 'ted2k', '在线': 'tonline' }
+
+  function isWebLink(link) { return /^https?:\/\//i.test(String(link || '').trim()) }
+  function currentMode() { return (state.cfg && state.cfg.searchMode === 'fc2') ? 'fc2' : 'jav' }
+  function sourceScopeOf(s) {
+    if (!s) return 'jav'
+    var sc = s.scope
+    return (sc === 'jav' || sc === 'fc2' || sc === 'both') ? sc : (DEFAULT_SCOPES[s.id] || 'jav')
+  }
+  function sourceSupportsMode(s, mode) {
+    var sc = sourceScopeOf(s)
+    return sc === 'both' || sc === (mode || currentMode())
+  }
+
+  function needsProxySource(id) { return PROXY_SOURCES.indexOf(id) >= 0 }
+
+  var state = {
+    cfg: null,      // { sources: [...], recent: [...], skipLocal: bool }
+    run: null,      // 当前这一次搜索：{ codes, expected, sources, local, skippedLocal, settled, handles, codeHandles, ... }
+    local: null,    // 本地已有的查询结果
+    env: null,      // 运行环境
+    tab: 'search',
+    marks: {},      // 磁力特征码 → { sent, copied, code, name }：持久化到本地 marks.json
+    selected: {},   // 磁力特征码 → { key, link, name, code, srcId }：批量勾选
+    filters: { sub: false, hd: false, unc: false, hideNear: false },
+    customActive: {}, // 自定义筛选 id → true
+    cfOpen: false,
+    cfMode: 'include',
+    hotkeyStatus: null,
+    hotkeyError: '',
+    recordingHotkey: false,
+    lastClipboard: '',
+    queue: null,      // { all: [...], offset: 0, filtering: false }
+    authOpen: {},     // sourceId → true（内置验证窗口是否已打开）
+    srcTests: {},     // sourceId → { loading, data }
+    histFilter: 'all', // 'all' | 'sent' | 'missing'
+    histLocal: {},    // code → { loading, checked, ok, files, reason }
+    histChecking: false,
+    histOpen: false,
+    update: { checking: false, installing: false, info: null, progress: null, error: '' }
+  }
+
+  // ---------------- 工具 ----------------
+  var toastTimer = null
+  function toast(msg) {
+    var el = $('toast')
+    el.textContent = msg
+    el.classList.add('show')
+    clearTimeout(toastTimer)
+    // 失败原因通常比较长（要说明为什么、接下来怎么办），多留一会儿让人看完
+    toastTimer = setTimeout(function () { el.classList.remove('show') }, String(msg).length > 60 ? 7000 : 2600)
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+  }
+
+  function pad(n) { return (n < 10 ? '0' : '') + n }
+
+  function fmtTime(s) {
+    if (!s) return ''
+    var d = new Date(s)
+    if (isNaN(d.getTime())) return String(s)
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
+  }
+
+  function fmtShort(ts) {
+    var d = new Date(ts)
+    if (isNaN(d.getTime())) return ''
+    var now = new Date()
+    var hm = pad(d.getHours()) + ':' + pad(d.getMinutes())
+    var sameDay = d.toDateString() === now.toDateString()
+    return sameDay ? hm : (pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + hm)
+  }
+
+  /** 磁力链接的特征码，用来记住「这条已经发送/复制过」 */
+  function linkKeyOf(link) {
+    var m = /btih:([0-9a-z]+)/i.exec(String(link || ''))
+    return m ? m[1].toLowerCase() : String(link || '').trim().toLowerCase()
+  }
+
+  function sourceById(id) {
+    for (var i = 0; i < state.cfg.sources.length; i++) {
+      if (state.cfg.sources[i].id === id) return state.cfg.sources[i]
+    }
+    return null
+  }
+
+  function modeSources(mode) {
+    var m = mode || currentMode()
+    if (!state.cfg || !Array.isArray(state.cfg.sources)) return []
+    return state.cfg.sources.filter(function (s) { return sourceSupportsMode(s, m) })
+  }
+
+  function enabledIds(mode) {
+    return modeSources(mode).filter(function (s) { return s.enabled }).map(function (s) { return s.id })
+  }
+
+  function rowAt(code, srcId, idx) {
+    var g = state.run && state.run.sources[code] && state.run.sources[code][srcId]
+    return g && g.rows ? g.rows[idx] : null
+  }
+
+  /** 结果区里的一个组（某番号 × 某来源）在 dom 索引和滚动位置表里的键 */
+  function gKey(code, srcId) { return code + '\u0000' + srcId }
+
+  // ---------------- 页签 ----------------
+  function showTab(name) {
+    if (state.recordingHotkey) cancelHotkeyRecording()
+    state.tab = name
+    var tabs = document.querySelectorAll('.tab')
+    for (var i = 0; i < tabs.length; i++) {
+      var active = tabs[i].getAttribute('data-tab') === name
+      tabs[i].classList.toggle('active', active)
+      tabs[i].setAttribute('aria-selected', active ? 'true' : 'false')
+    }
+    var panes = ['search', 'history', 'sources', 'settings']
+    for (var j = 0; j < panes.length; j++) {
+      $('pane-' + panes[j]).style.display = panes[j] === name ? '' : 'none'
+    }
+    closeHist()
+    closeCfPop()
+    renderBatchBar()
+    if (name === 'search') $('code').focus()
+    if (name === 'history') renderHistoryPane()
+    if (name === 'settings') { renderPrefs(); renderSettings() }
+  }
+
+  // ---------------- 查询模式切换（JAV / FC2 两套逻辑） ----------------
+  function renderModeSwitch() {
+    var mode = currentMode()
+    var seg = $('modeSeg')
+    if (seg) {
+      var btns = seg.querySelectorAll('.mbtn')
+      for (var i = 0; i < btns.length; i++) {
+        var on = btns[i].getAttribute('data-mode') === mode
+        btns[i].classList.toggle('on', on)
+        btns[i].setAttribute('aria-pressed', on ? 'true' : 'false')
+      }
+    }
+    var inp = $('code')
+    if (inp) {
+      inp.placeholder = mode === 'fc2'
+        ? 'FC2 模式：输入番号或纯 6-7 位数字（如 4513000、FC-4513000、FC2-PPV-4513000），支持批量粘贴'
+        : '输入或粘贴番号回车查询；支持自动精简（如 EBWH-084-雨宫响），超过 5 个自动进入批量队列'
+    }
+  }
+
+  function setSearchMode(mode, opts) {
+    opts = opts || {}
+    if (!state.cfg) return
+    var next = mode === 'fc2' ? 'fc2' : 'jav'
+    var changed = state.cfg.searchMode !== next
+    state.cfg.searchMode = next
+    renderModeSwitch()
+    renderChips()
+    if (changed) {
+      svc.saveConfig(state.cfg).then(function (r) {
+        if (r && r.ok && r.config) state.cfg = r.config
+      }).catch(function () {})
+    }
+    if (!opts.silent && changed) {
+      var srcNames = modeSources(next).filter(function (s) { return s.enabled }).map(function (s) { return s.name }).join(' · ')
+      toast('已切换到 ' + (next === 'fc2' ? 'FC2' : 'JAV') + ' 模式' + (srcNames ? '（' + srcNames + '）' : ''))
+      if (!$('code').value.trim() && state.run) {
+        cancelRunHandles(state.run)
+        state.run = null
+        state.selected = {}
+        setSearching(false)
+        renderResults()
+        renderBatchBar()
+      }
+      if (state.tab === 'search') $('code').focus()
+    }
+  }
+
+  // ---------------- 来源开关（搜索页上方那一排，仅显示当前模式的来源） ----------------
+  function renderChips() {
+    var mode = currentMode()
+    var list = modeSources(mode)
+    var html = '<span class="chips-label">' + (mode === 'fc2' ? 'FC2 来源' : 'JAV 来源') + '</span>'
+    list.forEach(function (s) {
+      html += '<button class="chip' + (s.enabled ? ' on' : '') + '" data-act="toggle-source" data-src="' + esc(s.id) + '"' +
+        ' title="' + (s.enabled ? '点击停用这个来源' : '点击启用这个来源') + '">' +
+        '<span class="tick">' + (s.enabled ? '●' : '○') + '</span>' + esc(s.name) + '</button>'
+    })
+    html += '<span class="chips-hint">快捷键 Ctrl+Shift+M 一键切换 JAV / FC2</span>'
+    $('chips').innerHTML = html
+  }
+
+  // ---------------- 快捷筛选 / 自定义筛选 / 本地跳过 / 智能预选 ----------------
+  var FILTER_ITEMS = [
+    { key: 'sub', label: '字幕' },
+    { key: 'hd', label: '4K / 高清' },
+    { key: 'unc', label: '无码' },
+    { key: 'hideNear', label: '隐藏相近' }
+  ]
+
+  var CF_TEMPLATES = [
+    { label: '排除合集', mode: 'exclude', keywords: ['合集', '精选', '全集', '破坏版'] },
+    { label: '只要 60fps', mode: 'include', keywords: ['60fps'] },
+    { label: '只要 H265', mode: 'include', keywords: ['h265', 'hevc', 'x265'] },
+    { label: '体积 1–10GB', mode: 'size', minGb: 1, maxGb: 10 }
+  ]
+
+  function customFiltersList() {
+    return (state.cfg && Array.isArray(state.cfg.customFilters)) ? state.cfg.customFilters : []
+  }
+
+  function activeCustomFilters() {
+    return customFiltersList().filter(function (cf) { return !!state.customActive[cf.id] })
+  }
+
+  function hasActiveFilters() {
+    var f = state.filters
+    if (f.sub || f.hd || f.unc || f.hideNear) return true
+    return activeCustomFilters().length > 0
+  }
+
+  function customFilterTip(cf) {
+    if (cf.mode === 'size') {
+      var lo = cf.minGb != null ? cf.minGb + 'GB' : '不限'
+      var hi = cf.maxGb != null ? cf.maxGb + 'GB' : '不限'
+      return '体积范围：' + lo + ' ~ ' + hi
+    }
+    var kw = (cf.keywords || []).join(' / ')
+    return (cf.mode === 'exclude' ? '排除包含任一关键词：' : '必须包含任一关键词：') + kw
+  }
+
+  function matchesFilters(r) {
+    if (!hasActiveFilters()) return true
+    if (!r || r.state === 'pending') return true
+    var tags = r.tags || []
+    var f = state.filters
+    if (f.sub && tags.indexOf('字幕') < 0) return false
+    if (f.hd && tags.indexOf('4K') < 0 && tags.indexOf('1080p') < 0 && tags.indexOf('高清') < 0) return false
+    if (f.unc && tags.indexOf('无码') < 0) return false
+    if (f.hideNear && tags.indexOf('相近') >= 0) return false
+
+    var customs = activeCustomFilters()
+    if (customs.length) {
+      var hay = ((r.name || '') + ' ' + (r.sub || '') + ' ' + tags.join(' ')).toLowerCase()
+      var bytes = Number(r.size || 0)
+      var gb = bytes > 0 ? (bytes / 1073741824) : 0
+      for (var i = 0; i < customs.length; i++) {
+        var cf = customs[i]
+        if (cf.mode === 'size') {
+          if (bytes <= 0) return false
+          if (cf.minGb != null && gb < cf.minGb) return false
+          if (cf.maxGb != null && gb > cf.maxGb) return false
+        } else if (cf.mode === 'exclude') {
+          var exHit = (cf.keywords || []).some(function (k) { return k && hay.indexOf(k.toLowerCase()) >= 0 })
+          if (exHit) return false
+        } else {
+          var inHit = (cf.keywords || []).some(function (k) { return k && hay.indexOf(k.toLowerCase()) >= 0 })
+          if (!inHit) return false
+        }
+      }
+    }
+    return true
+  }
+
+  function hasAnyReadyRows() {
+    var run = state.run
+    if (!run) return false
+    for (var ci = 0; ci < run.codes.length; ci++) {
+      var srcs = run.sources[run.codes[ci]] || {}
+      var ids = Object.keys(srcs)
+      for (var si = 0; si < ids.length; si++) {
+        var rows = (srcs[ids[si]] && srcs[ids[si]].rows) || []
+        for (var ri = 0; ri < rows.length; ri++) {
+          if (rows[ri].state === 'ready' && rows[ri].link) return true
+        }
+      }
+    }
+    return false
+  }
+
+  function renderFilterBar() {
+    var el = $('filterBar')
+    if (!el || !state.cfg) return
+    var html = '<span class="chips-label">筛选</span>'
+    FILTER_ITEMS.forEach(function (item) {
+      var on = !!state.filters[item.key]
+      html += '<button class="fchip' + (on ? ' on' : '') + '" data-act="toggle-filter" data-filter="' + item.key + '">' +
+        esc(item.label) + '</button>'
+    })
+    customFiltersList().forEach(function (cf) {
+      var on = !!state.customActive[cf.id]
+      html += '<button class="fchip custom ' + esc(cf.mode) + (on ? ' on' : '') + '" data-act="toggle-custom-filter" data-fid="' + esc(cf.id) + '" title="' + esc(customFilterTip(cf)) + '">' +
+        '<span>' + esc(cf.label) + '</span>' +
+        '<span class="fdel" data-act="del-custom-filter" data-fid="' + esc(cf.id) + '" title="删除此自定义筛选">×</span>' +
+        '</button>'
+    })
+    html += '<button class="fchip add-cf' + (state.cfOpen ? ' open' : '') + '" data-act="toggle-cf-pop" title="添加自定义筛选条件（支持包含/排除关键词或体积范围）">+ 自定义</button>'
+    if (hasActiveFilters()) {
+      html += '<button class="fchip clear-f" data-act="clear-filters" title="取消当前所有已启用的筛选">重置筛选</button>'
+    }
+    var skipOn = !!(state.cfg && state.cfg.skipLocal)
+    html += '<span class="fsep"></span>' +
+      '<button class="fchip skip' + (skipOn ? ' on' : '') + '" data-act="toggle-skip-local" title="开启后，先用 Everything 检查本地；已有视频的番号自动跳过联网搜索，省时省流量">' +
+      (skipOn ? '✓ ' : '') + '本地已有跳过联网</button>'
+    var vm = (state.cfg && state.cfg.viewMode === 'merged') ? 'merged' : 'grouped'
+    html += '<span class="view-seg" title="切换结果展示方式：按来源分别列出，或跨来源按种子去重合并优选">' +
+      '<button type="button" class="vbtn' + (vm === 'grouped' ? ' on' : '') + '" data-act="set-view" data-view="grouped">按来源分组</button>' +
+      '<button type="button" class="vbtn' + (vm === 'merged' ? ' on' : '') + '" data-act="set-view" data-view="merged">合并优选</button>' +
+      '</span>'
+    var canPick = hasAnyReadyRows()
+    html += '<button class="fchip smart" data-act="smart-pick"' + (canPick ? '' : ' disabled') +
+      ' title="自动跳过本地已有的番号，为其余每个番号挑出 1 条带字幕/高清/无码优先且未发送过的最佳资源">✨ 智能预选</button>'
+    el.innerHTML = html
+  }
+
+  function renderCfPop() {
+    var pop = $('cfPop')
+    if (!pop) return
+    pop.classList.toggle('show', !!state.cfOpen)
+    if (!state.cfOpen) return
+    var m = state.cfMode || 'include'
+    var html = '<div class="cf-head"><span class="cf-title">新建自定义筛选条件</span></div>' +
+      '<div class="cf-seg">' +
+      '<button type="button" class="' + (m === 'include' ? 'on' : '') + '" data-act="cf-mode" data-mode="include">包含关键词</button>' +
+      '<button type="button" class="' + (m === 'exclude' ? 'on' : '') + '" data-act="cf-mode" data-mode="exclude">排除关键词</button>' +
+      '<button type="button" class="' + (m === 'size' ? 'on' : '') + '" data-act="cf-mode" data-mode="size">体积范围 (GB)</button>' +
+      '</div>'
+    if (m === 'size') {
+      html += '<div class="cf-field"><label>文件体积范围（GB，可只填一侧）</label>' +
+        '<div class="cf-size-row">' +
+        '<input class="cf-input" id="cfMinGb" type="number" min="0" step="0.5" placeholder="最小 GB（如 1）">' +
+        '<span>~</span>' +
+        '<input class="cf-input" id="cfMaxGb" type="number" min="0" step="0.5" placeholder="最大 GB（如 10）">' +
+        '</div></div>'
+    } else {
+      html += '<div class="cf-field"><label>' + (m === 'exclude' ? '排除关键词（文件名/标签含任一即隐藏）' : '包含关键词（多个同义词用逗号或空格隔开）') + '</label>' +
+        '<input class="cf-input" id="cfKeywords" type="text" placeholder="' + (m === 'exclude' ? '例如：合集, 精选, 破坏版' : '例如：60fps, H265, 中字') + '"></div>'
+    }
+    html += '<div class="cf-field"><label>按钮名称（可选，留空自动生成）</label>' +
+      '<input class="cf-input" id="cfLabel" type="text" maxlength="24" placeholder="例如：排除合集 / 只要60fps"></div>' +
+      '<div class="cf-actions">' +
+      '<button class="btn primary" data-act="cf-submit">添加并启用</button>' +
+      '<button class="btn" data-act="cf-close">取消</button>' +
+      '</div>' +
+      '<div class="cf-presets"><div class="cf-presets-label">常用快捷模板（点一下直接添加）</div><div class="cf-presets-list">'
+    CF_TEMPLATES.forEach(function (tpl, idx) {
+      html += '<button type="button" class="cf-preset" data-act="cf-template" data-idx="' + idx + '">+ ' + esc(tpl.label) + '</button>'
+    })
+    html += '</div></div>'
+    pop.innerHTML = html
+    var focusEl = $(m === 'size' ? 'cfMinGb' : 'cfKeywords')
+    if (focusEl) setTimeout(function () { focusEl.focus() }, 10)
+  }
+
+  function openCfPop() {
+    state.cfOpen = true
+    renderFilterBar()
+    renderCfPop()
+  }
+
+  function closeCfPop() {
+    if (!state.cfOpen) return
+    state.cfOpen = false
+    renderFilterBar()
+    renderCfPop()
+  }
+
+  function saveCustomFilterItem(item) {
+    if (!state.cfg) return
+    var list = customFiltersList().slice()
+    if (list.length >= 20) {
+      toast('最多保留 20 个自定义筛选条件，可先删掉不用的')
+      return
+    }
+    var id = 'cf_' + Date.now() + '_' + Math.floor(Math.random() * 1000)
+    list.push({
+      id: id,
+      label: item.label || '',
+      mode: item.mode || 'include',
+      keywords: item.keywords || [],
+      minGb: item.minGb != null ? item.minGb : null,
+      maxGb: item.maxGb != null ? item.maxGb : null
+    })
+    state.cfg.customFilters = list
+    svc.saveConfig(state.cfg).then(function (r) {
+      if (!r || !r.ok) { toast((r && r.reason) || '保存失败'); return }
+      state.cfg = r.config
+      state.customActive[id] = true
+      state.cfOpen = false
+      renderCfPop()
+      renderFilterBar()
+      if (state.run) renderResults()
+      toast('已添加并启用自定义筛选')
+    })
+  }
+
+  function submitCfPop() {
+    var m = state.cfMode || 'include'
+    var label = ($('cfLabel') ? $('cfLabel').value : '').trim()
+    if (m === 'size') {
+      var minRaw = ($('cfMinGb') ? $('cfMinGb').value : '').trim()
+      var maxRaw = ($('cfMaxGb') ? $('cfMaxGb').value : '').trim()
+      var minGb = minRaw === '' ? null : parseFloat(minRaw)
+      var maxGb = maxRaw === '' ? null : parseFloat(maxRaw)
+      if ((minGb != null && (isNaN(minGb) || minGb < 0)) || (maxGb != null && (isNaN(maxGb) || maxGb < 0))) {
+        toast('请输入有效的非负数字（GB）'); return
+      }
+      if (minGb == null && maxGb == null) {
+        toast('请至少填写最小 GB 或最大 GB 之一'); return
+      }
+      saveCustomFilterItem({ label: label, mode: 'size', keywords: [], minGb: minGb, maxGb: maxGb })
+    } else {
+      var raw = ($('cfKeywords') ? $('cfKeywords').value : '').trim()
+      var keywords = raw.split(/[\s,，、;；|/]+/).map(function (s) { return s.trim() }).filter(Boolean)
+      if (!keywords.length) {
+        toast('请先输入至少一个关键词'); return
+      }
+      saveCustomFilterItem({ label: label, mode: m, keywords: keywords, minGb: null, maxGb: null })
+    }
+  }
+
+  function applyCfTemplate(idx) {
+    var tpl = CF_TEMPLATES[idx]
+    if (!tpl) return
+    var existing = customFiltersList().find(function (cf) { return cf.label === tpl.label && cf.mode === tpl.mode })
+    if (existing) {
+      state.customActive[existing.id] = true
+      closeCfPop()
+      if (state.run) renderResults()
+      toast('已启用「' + existing.label + '」')
+      return
+    }
+    saveCustomFilterItem(tpl)
+  }
+
+  function deleteCustomFilter(fid) {
+    if (!state.cfg) return
+    var list = customFiltersList().filter(function (cf) { return cf.id !== fid })
+    delete state.customActive[fid]
+    state.cfg.customFilters = list
+    svc.saveConfig(state.cfg).then(function (r) {
+      if (!r || !r.ok) { toast((r && r.reason) || '删除失败'); return }
+      state.cfg = r.config
+      renderFilterBar()
+      if (state.run) renderResults()
+      toast('已删除自定义筛选')
+    })
+  }
+
+  function toggleCustomFilter(fid) {
+    state.customActive[fid] = !state.customActive[fid]
+    if (!state.customActive[fid]) delete state.customActive[fid]
+    renderFilterBar()
+    if (state.run) renderResults()
+  }
+
+  function clearAllFilters() {
+    state.filters = { sub: false, hd: false, unc: false, hideNear: false }
+    state.customActive = {}
+    renderFilterBar()
+    if (state.run) renderResults()
+  }
+
+  function toggleFilter(key) {
+    if (!(key in state.filters)) return
+    state.filters[key] = !state.filters[key]
+    renderFilterBar()
+    if (state.run) renderResults()
+  }
+
+  function toggleSkipLocal() {
+    if (!state.cfg) return
+    state.cfg.skipLocal = !state.cfg.skipLocal
+    svc.saveConfig(state.cfg).then(function (r) {
+      if (!r || !r.ok) { toast((r && r.reason) || '保存失败'); return }
+      state.cfg = r.config
+      renderFilterBar()
+      toast(state.cfg.skipLocal ? '已开启：本地已有的番号将自动跳过联网查询' : '已关闭：所有番号都会联网查询')
+    })
+  }
+
+  function setViewMode(mode) {
+    if (!state.cfg) return
+    var next = mode === 'merged' ? 'merged' : 'grouped'
+    if (state.cfg.viewMode === next) return
+    state.cfg.viewMode = next
+    renderFilterBar()
+    if (state.run) renderResults()
+    svc.saveConfig(state.cfg).then(function (r) {
+      if (r && r.ok && r.config) state.cfg = r.config
+    })
+  }
+
+  function setSourceEnabled(id, on) {
+    var s = sourceById(id)
+    if (!s) return
+    s.enabled = on
+    svc.saveConfig(state.cfg).then(function (r) {
+      if (!r || !r.ok) { toast((r && r.reason) || '保存失败'); return }
+      state.cfg = r.config
+      renderChips()
+      syncSourceSwitches()
+      // 输入框里有番号就按新的来源组合重查
+      if ($('code').value.trim()) startSearch()
+    })
+  }
+
+  // ---------------- 本地已有 ----------------
+  // 批量查询时每个番号各查一次 Everything（很快）。单番号时显示在结果区上方那一行，多番号时显示在各列头上
+  function checkLocal(code, run) {
+    if (run.local[code]) return
+    run.local[code] = { loading: true }
+    renderLocal()
+    svc.findExisting(code).then(function (r) {
+      if (state.run !== run) return
+      r.expanded = false
+      run.local[code] = r
+      renderResults()
+    })
+  }
+
+  /** 单番号模式下顶部那一行用的（多番号时本地信息在各列头上） */
+  function singleLocal() {
+    var run = state.run
+    return run && run.codes.length === 1 ? run.local[run.codes[0]] : null
+  }
+
+  function renderLocal() {
+    var el = $('local')
+    var l = singleLocal()
+    if (!l) { el.style.display = 'none'; el.innerHTML = ''; return }
+    el.style.display = ''
+    if (l.loading) {
+      el.className = 'local busy'
+      el.innerHTML = '<div class="local-sum"><span class="st running">正在查本地…</span></div>'
+      return
+    }
+    if (!l.ok) {
+      el.className = 'local fail'
+      el.innerHTML = '<div class="local-sum"><span>本地检查失败：' + esc(l.reason) + '</span></div>'
+      return
+    }
+    if (!l.files.length) {
+      el.className = 'local'
+      el.innerHTML = '<div class="local-sum"><span>本地没有这个番号的视频</span></div>'
+      return
+    }
+    var html = '<div class="local-sum" data-act="toggle-local">' +
+      '<span>本地已有 <b>' + l.files.length + '</b> 个视频' + (l.truncated ? '（只列出前 ' + l.files.length + ' 个）' : '') + '</span>' +
+      '<button class="mini" data-act="open-dir" title="打开第一个文件所在的文件夹">打开文件夹</button>' +
+      '<span class="arrow">▼</span></div><div class="local-list">'
+    l.files.forEach(function (f) {
+      html += '<div class="local-row">' +
+        '<span class="name" title="' + esc(f.path) + '">' + esc(f.name) + '</span>' +
+        (f.sizeText ? '<span class="lsize">' + esc(f.sizeText) + '</span>' : '') +
+        '<span class="dir" title="' + esc(f.dir) + '">' + esc(f.dir) + '</span>' +
+        '<button class="mini" data-act="open-file" data-path="' + esc(f.path) + '">打开</button>' +
+        '<button class="mini" data-act="show-folder" data-path="' + esc(f.path) + '" title="在资源管理器里定位">定位</button>' +
+        '</div>'
+    })
+    el.className = 'local has' + (l.expanded ? ' open' : '')
+    el.innerHTML = html + '</div>'
+  }
+
+  // ---------------- 搜索与批量队列 ----------------
+  // 每批并发查询 5 个番号，超过 5 个自动进入队列按批推进（单次队列最多 100 个）
+  var MAX_CODES = 5
+  var QUEUE_MAX = 100
+  var FC2_EXPLICIT_RE = /(?:^|[^A-Za-z0-9])fc2?(?:[\s._-]*ppv)?[\s._-]*(\d{5,8})(?![0-9])/gi
+  var JAV_CODE_RE = /(?:^|[^A-Za-z0-9])(\d{0,3}[A-Za-z][A-Za-z0-9]{0,9}-\d{1,6})(?![0-9])/gi
+
+  function extractExplicitFc2(text) {
+    FC2_EXPLICIT_RE.lastIndex = 0
+    var out = []
+    var m
+    while ((m = FC2_EXPLICIT_RE.exec(text))) {
+      var norm = 'FC2-PPV-' + m[1]
+      if (out.indexOf(norm) < 0) out.push(norm)
+    }
+    return out
+  }
+
+  function extractPureFc2Digits(part) {
+    var m = /^(\d{5,8})$/.exec(part)
+    return m ? ('FC2-PPV-' + m[1]) : ''
+  }
+
+  function extractJavCodes(text) {
+    JAV_CODE_RE.lastIndex = 0
+    var out = []
+    var m
+    while ((m = JAV_CODE_RE.exec(text))) {
+      var c = m[1]
+      // 避免把 FC-451300 / FC2-451300 误当传统 JAV 番号截断
+      if (/^fc2?-\d{5,}$/i.test(c)) continue
+      if (out.indexOf(c) < 0) out.push(c)
+    }
+    return out
+  }
+
+  /**
+   * 双模式番号解析：
+   * - FC2 模式：支持 FC2-PPV-4513000、FC2-4513000、FC-4513000、FC2 4513000 及纯 5-8 位数字，统一规范为 FC2-PPV-xxxx；
+   * - JAV 模式：提取「英文编号-数字编号」（如 EBWH-084-雨宫响 → EBWH-084）；
+   * - 智能识别切换：若输入全部属于另一模式的明确番号，返回 suggestedMode 供自动切换。
+   */
+  function parseCodeInput(text, mode) {
+    var curMode = mode || currentMode()
+    var raw = String(text || '').trim()
+    if (!raw) return { codes: [], changed: false, suggestedMode: null }
+
+    var fc2ExplicitAll = extractExplicitFc2(raw)
+    var javAll = extractJavCodes(raw)
+    var effectiveMode = curMode
+    var suggestedMode = null
+    if (curMode === 'jav' && fc2ExplicitAll.length > 0 && javAll.length === 0) {
+      effectiveMode = 'fc2'
+      suggestedMode = 'fc2'
+    } else if (curMode === 'fc2' && javAll.length > 0 && fc2ExplicitAll.length === 0) {
+      effectiveMode = 'jav'
+      suggestedMode = 'jav'
+    }
+
+    var parts = raw.split(/[\r\n\s,，、;；]+/).map(function (s) { return s.trim() }).filter(Boolean)
+    var extracted = []
+    var hadExtra = /[\r\n]/.test(raw)
+
+    if (effectiveMode === 'fc2') {
+      // 先扫整段（支持 "FC2 4513000" / "FC2 PPV 4513000" 跨空格写法）
+      var wholeFc2 = extractExplicitFc2(raw)
+      wholeFc2.forEach(function (c) {
+        if (extracted.indexOf(c) < 0) extracted.push(c)
+      })
+      parts.forEach(function (part) {
+        var hits = extractExplicitFc2(part)
+        if (hits.length) {
+          if (hits.length > 1 || hits[0].toUpperCase() !== part.toUpperCase()) hadExtra = true
+          hits.forEach(function (c) { if (extracted.indexOf(c) < 0) extracted.push(c) })
+        } else {
+          var pure = extractPureFc2Digits(part)
+          if (pure) {
+            hadExtra = true
+            if (extracted.indexOf(pure) < 0) extracted.push(pure)
+          } else {
+            hadExtra = true
+          }
+        }
+      })
+      if (extracted.length) {
+        if (extracted.join(',') !== raw) hadExtra = true
+        return { codes: extracted, changed: hadExtra, suggestedMode: suggestedMode }
+      }
+    } else {
+      parts.forEach(function (part) {
+        var hits = extractJavCodes(part)
+        if (hits.length) {
+          if (hits.length > 1 || hits[0] !== part) hadExtra = true
+          hits.forEach(function (c) {
+            if (extracted.indexOf(c) < 0) extracted.push(c)
+          })
+        } else {
+          hadExtra = true
+        }
+      })
+      if (extracted.length) return { codes: extracted, changed: hadExtra, suggestedMode: suggestedMode }
+    }
+
+    var fallback = []
+    parts.forEach(function (c) { if (fallback.indexOf(c) < 0) fallback.push(c) })
+    return { codes: fallback, changed: false, suggestedMode: suggestedMode }
+  }
+
+  function setSearching(on) {
+    var b = $('btnSearch')
+    b.textContent = on ? '停止' : '查询'
+    b.className = on ? 'btn stop' : 'btn primary'
+  }
+
+  function cancelRunHandles(run) {
+    if (!run) return
+    if (run.handles && run.handles.length) {
+      run.handles.forEach(function (h) { if (h && h.cancel) h.cancel() })
+    } else if (run.handle && run.handle.cancel) {
+      run.handle.cancel()
+    }
+  }
+
+  function launchOnlineSearch(run, targetCodes) {
+    var handle = svc.search(targetCodes, { mode: run.mode || currentMode() }, {
+      onProxy: function (info) {
+        if (state.run !== run) return
+        run.proxy = info
+        renderResults()
+      },
+      onState: function (code, id, st) {
+        if (state.run !== run) return
+        if (id === '*') {
+          // 一个来源都没启用是正常情况，用引导语；其余才算出错
+          if (/没有启用的来源/.test(st.reason || '')) run.noSources = true
+          else run.globalError = st.reason || '搜索失败'
+          finishSearch(run)
+          renderResults()
+          return
+        }
+        var g = run.sources[code] || (run.sources[code] = {})
+        var gg = g[id] || (g[id] = { rows: [] })
+        for (var k in st) gg[k] = st[k]
+        if (st.loadError) toast('加载下一批失败：' + st.loadError)
+        if (searchSettled(run, code)) {
+          run.settled[code] = true
+          // 整批都结束了才把按钮变回「查询」
+          if (run.codes.every(function (c) { return run.settled[c] })) finishSearch(run)
+        }
+        renderResults()
+      },
+      onRows: function (code, id, rows) {
+        if (state.run !== run) return
+        var g = run.sources[code] || (run.sources[code] = {})
+        var gg = g[id] || (g[id] = {})
+        gg.rows = rows
+        renderResults()
+      },
+      onError: function (e) {
+        if (state.run !== run) return
+        run.globalError = (e && (e.reason || e.message)) || '搜索出错'
+        finishSearch(run)
+        renderResults()
+      }
+    })
+    run.handle = handle
+    run.handles.push(handle)
+    targetCodes.forEach(function (c) { run.codeHandles[c] = handle })
+    return handle
+  }
+
+  function renderQueueBar() {
+    var el = $('queueBar')
+    if (!el) return
+    var q = state.queue
+    if (!q || !q.all || q.all.length <= MAX_CODES) {
+      el.style.display = 'none'
+      el.innerHTML = ''
+      return
+    }
+    el.style.display = ''
+    var total = q.all.length
+    var totalBatches = Math.ceil(total / MAX_CODES)
+    var curBatch = Math.floor(q.offset / MAX_CODES) + 1
+    var endIdx = Math.min(q.offset + MAX_CODES, total)
+    var remaining = Math.max(0, total - endIdx)
+    var nextSlice = q.all.slice(endIdx, endIdx + MAX_CODES)
+    var previewText = nextSlice.length ? ('下一批：' + nextSlice.join(', ') + (remaining > nextSlice.length ? ' …' : '')) : '已是最后一批'
+
+    var html = '<span class="queue-title">📋 批量队列</span>' +
+      '<span class="queue-meta">第 ' + curBatch + ' / ' + totalBatches + ' 批 · 当前 ' + (q.offset + 1) + '–' + endIdx + ' / 共 ' + total + ' 个' +
+      (remaining > 0 ? '（剩余 ' + remaining + ' 个）' : '（全部到队尾）') + '</span>' +
+      '<span class="queue-next-preview" title="' + esc(nextSlice.join(', ')) + '">' + esc(previewText) + '</span>' +
+      '<div class="queue-actions">'
+    if (q.offset > 0) {
+      html += '<button class="mini" data-act="queue-prev">上一批</button>'
+    }
+    if (remaining > 0) {
+      html += '<button class="mini" data-act="queue-filter-local"' + (q.filtering ? ' disabled' : '') + ' title="用 Everything 预先检查待查队列里的剩余番号，直接剔除本地已有的">' +
+        (q.filtering ? '筛查中…' : '筛掉剩余本地已有') + '</button>'
+      html += '<button class="mini primary" data-act="queue-next">下一批（' + Math.min(MAX_CODES, remaining) + '个）→</button>'
+    }
+    html += '<button class="mini" data-act="queue-clear" title="退出队列模式">清空队列</button></div>'
+    el.innerHTML = html
+  }
+
+  function queueStep(delta) {
+    var q = state.queue
+    if (!q) return
+    var selCount = Object.keys(state.selected || {}).length
+    if (selCount > 0 && !window.confirm('当前还有 ' + selCount + ' 条已勾选但未发送的资源，切换批次会清空勾选，确定继续？')) {
+      return
+    }
+    var nextOffset = q.offset + delta * MAX_CODES
+    if (nextOffset < 0 || nextOffset >= q.all.length) return
+    q.offset = nextOffset
+    startSearch({ fromQueue: true })
+  }
+
+  function queueFilterLocal() {
+    var q = state.queue
+    if (!q || q.filtering) return
+    var endIdx = Math.min(q.offset + MAX_CODES, q.all.length)
+    var rest = q.all.slice(endIdx)
+    if (!rest.length) return
+    q.filtering = true
+    renderQueueBar()
+    Promise.all(rest.map(function (c) {
+      return svc.findExisting(c).then(
+        function (r) { return { code: c, has: !!(r && r.ok && r.files && r.files.length > 0) } },
+        function () { return { code: c, has: false } }
+      )
+    })).then(function (list) {
+      if (state.queue !== q) return
+      q.filtering = false
+      var kept = []
+      var dropped = 0
+      list.forEach(function (it) {
+        if (it.has) dropped++
+        else kept.push(it.code)
+      })
+      q.all = q.all.slice(0, endIdx).concat(kept)
+      renderQueueBar()
+      if (dropped > 0) toast('已从待查队列筛掉 ' + dropped + ' 个本地已有番号，剩余 ' + kept.length + ' 个待查')
+      else toast('剩余 ' + kept.length + ' 个待查番号在本地均未找到')
+    })
+  }
+
+  function queueClear() {
+    state.queue = null
+    renderQueueBar()
+  }
+
+  function startSearch(opts) {
+    opts = opts || {}
+    var codes
+    var switchedMsg = ''
+    if (opts.fromQueue && state.queue) {
+      codes = state.queue.all.slice(state.queue.offset, state.queue.offset + MAX_CODES)
+      $('code').value = codes.join(',')
+    } else {
+      var parsed = parseCodeInput($('code').value)
+      if (parsed.suggestedMode && parsed.suggestedMode !== currentMode()) {
+        setSearchMode(parsed.suggestedMode, { silent: true })
+        switchedMsg = parsed.suggestedMode === 'fc2'
+          ? '检测到 FC2 番号，已自动切换到 FC2 模式'
+          : '检测到传统 JAV 番号，已自动切换到 JAV 模式'
+      }
+      var allCodes = parsed.codes
+      if (!allCodes.length) { toast('请先输入番号'); $('code').focus(); return }
+      if (allCodes.length > QUEUE_MAX) {
+        allCodes = allCodes.slice(0, QUEUE_MAX)
+        toast('队列单次最多支持 ' + QUEUE_MAX + ' 个番号，已截取前 ' + QUEUE_MAX + ' 个')
+      }
+      if (allCodes.length > MAX_CODES) {
+        state.queue = { all: allCodes, offset: 0, filtering: false }
+        codes = allCodes.slice(0, MAX_CODES)
+        $('code').value = codes.join(',')
+        toast((switchedMsg ? switchedMsg + '；' : '') + '共识别 ' + allCodes.length + ' 个番号，已按每批 ' + MAX_CODES + ' 个排入队列（当前第 1 批）')
+      } else {
+        state.queue = null
+        codes = allCodes
+        if (parsed.changed) $('code').value = codes.join(',')
+        if (switchedMsg) toast(switchedMsg)
+      }
+    }
+    renderQueueBar()
+    cancelRunHandles(state.run)
+    closeHist()
+    state.selected = {}
+    renderBatchBar()
+
+    var mode = currentMode()
+    var expected = enabledIds(mode)
+    var run = {
+      mode: mode,
+      codes: codes,
+      expected: expected,
+      sources: {},
+      local: {},
+      skippedLocal: {},
+      checkingLocalFirst: false,
+      settled: {},
+      colHtml: {},
+      colLocalHtml: {},
+      mergedHtml: {},
+      mergedTop: {},
+      proxy: null,
+      handle: null,
+      handles: [],
+      codeHandles: {},
+      globalError: '',
+      noSources: false,
+      finished: false
+    }
+    state.run = run
+    setSearching(true)
+
+    if (state.cfg && state.cfg.skipLocal && expected.length > 0) {
+      run.checkingLocalFirst = true
+      codes.forEach(function (c) { run.local[c] = { loading: true } })
+      renderResults()
+      Promise.all(codes.map(function (c) {
+        return svc.findExisting(c).then(
+          function (r) { return { code: c, res: r || { ok: false, files: [] } } },
+          function (e) { return { code: c, res: { ok: false, files: [], reason: String(e) } } }
+        )
+      })).then(function (list) {
+        if (state.run !== run) return
+        run.checkingLocalFirst = false
+        var onlineCodes = []
+        list.forEach(function (item) {
+          var r = item.res
+          if (r.ok && r.files && r.files.length > 0) {
+            r.expanded = true
+            run.local[item.code] = r
+            run.skippedLocal[item.code] = true
+            run.settled[item.code] = true
+          } else {
+            r.expanded = false
+            run.local[item.code] = r
+            onlineCodes.push(item.code)
+          }
+        })
+        if (onlineCodes.length > 0) {
+          launchOnlineSearch(run, onlineCodes)
+          renderResults()
+        } else {
+          finishSearch(run)
+          renderResults()
+          toast('本地已全部存在，已跳过联网查询')
+        }
+      })
+    } else {
+      renderResults()
+      codes.forEach(function (c) { checkLocal(c, run) })
+      launchOnlineSearch(run, codes)
+    }
+    return run
+  }
+
+  function forceSearchCode(code) {
+    var run = state.run
+    if (!run || !run.skippedLocal[code]) return
+    delete run.skippedLocal[code]
+    delete run.settled[code]
+    run.finished = false
+    setSearching(true)
+    launchOnlineSearch(run, [code])
+    renderResults()
+  }
+
+  function stopSearch() {
+    cancelRunHandles(state.run)
+    state.run = null
+    state.selected = {}
+    setSearching(false)
+    renderResults()
+    renderBatchBar()
+    $('results').querySelector('.empty').innerHTML = '<span class="big">⏹</span>已停止'
+  }
+
+  /**
+   * 重置：清空这次的查询条件和结果，回到刚打开的样子（正在搜索就先停掉，但不写「已停止」）。
+   * 最近查询的下拉记录不动（清空它在设置页里单独有按钮）；「已发送 / 已复制」的标记也不动——
+   * 同一个种子再搜出来时状态还在，这是有意的设计。
+   */
+  function resetSearch() {
+    cancelRunHandles(state.run)
+    state.run = null
+    state.queue = null
+    state.selected = {}
+    $('code').value = ''
+    closeHist()
+    setSearching(false)
+    renderQueueBar()
+    renderResults()
+    renderLocal()
+    renderBatchBar()
+  }
+
+  /** 这个番号的三个来源都跑完了（成功或失败）才算这一列结束 */
+  function searchSettled(run, code) {
+    if (!run.expected.length) return !!run.globalError
+    return run.expected.every(function (id) {
+      var g = (run.sources[code] || {})[id]
+      return !!g && !!g.status && g.status !== 'running'
+    })
+  }
+
+  function finishSearch(run) {
+    if (run.finished) return
+    run.finished = true
+    if (state.run !== run) return
+    setSearching(false)
+    // 最近查询在后端更新过了，取回来给下拉框用
+    svc.getConfig().then(function (cfg) { if (cfg) state.cfg = cfg })
+  }
+
+  function emptyHtml() {
+    return '<div class="empty"><span class="big">🔎</span>输入番号后回车，或点「查询」<br>查多个番号就用空格或逗号隔开，超过 5 个自动进入批量队列按批查询</div>'
+  }
+
+  /** 顶部的提示：代理状态（没开代理时 JavBus、ltxlib 连不上，提前说在前面）、整体性错误 */
+  function notesHtml(run) {
+    var html = ''
+    if (run.proxy && run.proxy.mode !== 'proxy') {
+      var needProxy = run.expected.some(needsProxySource)
+      if (run.proxy.mode === 'unsupported') {
+        html += '<div class="notice">系统代理设置读不出来，这次按直连处理：' + esc(run.proxy.reason) + '</div>'
+      } else if (needProxy) {
+        var names = run.expected.filter(needsProxySource).map(function (id) {
+          var s = sourceById(id)
+          return s ? s.name : id
+        }).join('、')
+        html += '<div class="notice">系统代理没有开启：cilisousuo 可以直连，' + esc(names || 'JavBus / ltxlib / JavDB / MissAV') + ' 要开着代理（例如 Clash 的「系统代理」）才访问得了。</div>'
+      }
+    }
+    if (run.globalError) {
+      html += '<div class="notice">' + esc(run.globalError) + '</div>'
+    }
+    return html
+  }
+
+  /**
+   * 结果区：每个番号一列（单番号时就是原来的一整列宽），列里竖着排各来源的组。
+   * 列头是番号 + 本地已有 + 汇总状态；组内的行为和单番号时完全一样（懒加载、折叠、滚动位置都按组记）。
+   * 结果是一批批推过来的，所以只替换内容变了的那个组，并把组内列表的滚动位置放回去——
+   * 整块重建的话，滚到底加载完下一批就会被弹回顶部。
+   */
+  function renderResults() {
+    var run = state.run
+    var el = $('results')
+    $('pane-search').classList.toggle('wide', !!(run && run.codes.length > 1))
+    renderLocal()
+    if (!run) { el.innerHTML = emptyHtml(); renderFilterBar(); return }
+    if (run.noSources) {
+      el.innerHTML = '<div class="empty"><span class="big">〇</span>没有启用任何来源<br>点上方的来源开关，或到「来源」页签里启用</div>'
+      renderFilterBar()
+      return
+    }
+
+    // 顶部提示变了（多半在刚开始或整体出错时）才连列一起重建
+    var notes = notesHtml(run)
+    var wrap = el.querySelector('.rgroups')
+    if (!wrap || notes !== run.notes) {
+      run.notes = notes
+      run.dom = {}
+      run.order = ''
+      run.colHtml = {}
+      run.colLocalHtml = {}
+      el.innerHTML = notes + '<div class="rgroups"></div>'
+      wrap = el.querySelector('.rgroups')
+    }
+
+    var codes = run.codes
+    var ids = run.expected.slice()
+    codes.forEach(function (c) {
+      Object.keys(run.sources[c] || {}).forEach(function (id) {
+        if (ids.indexOf(id) < 0) ids.push(id)
+      })
+    })
+
+    var isMerged = !!(state.cfg && state.cfg.viewMode === 'merged')
+    var pairs = []
+    codes.forEach(function (code) {
+      if (run.checkingLocalFirst || run.skippedLocal[code]) return
+      if (isMerged) pairs.push([code, '__merged__'])
+      else ids.forEach(function (id) { pairs.push([code, id]) })
+    })
+    var keys = pairs.map(function (p) { return gKey(p[0], p[1]) })
+    var htmls = pairs.map(function (p) {
+      return isMerged ? renderMergedGroup(p[0], ids) : renderGroup(p[0], p[1])
+    })
+    var colStates = codes.map(function (c) {
+      return c + ':' + (run.checkingLocalFirst ? 'chk' : (run.skippedLocal[c] ? 'skip' : 'on'))
+    }).join('|')
+    var orderKey = (isMerged ? 'M' : 'G') + '||' + colStates + '||' + keys.join()
+    // 列的骨架必须在每次渲染后都和视图模式/番号清单/跳过状态对得上
+    var rebuild = orderKey !== run.order || wrap.children.length !== codes.length
+    run.order = orderKey
+    var tops = {}
+    keys.forEach(function (k, idx) {
+      var p = pairs[idx]
+      if (isMerged) {
+        var mNode = run.dom && run.dom[k]
+        var mb = mNode && mNode.querySelector('.group-body')
+        tops[k] = (mb && mb.getClientRects().length) ? mb.scrollTop : ((run.mergedTop && run.mergedTop[p[0]]) || 0)
+      } else {
+        tops[k] = listTop(run, p[0], p[1])
+      }
+    })
+    if (rebuild) {
+      run.dom = {}
+      run.colHtml = {}
+      run.colLocalHtml = {}
+      run.mergedHtml = {}
+      wrap.className = 'rgroups ' + (codes.length > 1 ? 'multi' : 'single')
+      wrap.innerHTML = ''
+      codes.forEach(function (code) {
+        var col = document.createElement('div')
+        col.className = 'gcol' + (run.skippedLocal[code] ? ' local-skipped' : '')
+        col.setAttribute('data-code', code)
+        var inner = ''
+        if (run.checkingLocalFirst) {
+          inner = '<div class="skip-card"><span class="st running">正在检查本地文件…</span></div>'
+        } else if (run.skippedLocal[code]) {
+          var loc = run.local[code]
+          var cnt = (loc && loc.files) ? loc.files.length : 0
+          inner = '<div class="skip-card">' +
+            '<div class="skip-title">✓ 本地已有 ' + cnt + ' 个视频，已跳过联网查询</div>' +
+            '<div class="skip-sub">已在本地找到匹配视频，省去联网等待；如想找更清晰版本可手动继续查</div>' +
+            '<button class="mini" data-act="force-search" data-code="' + esc(code) + '">仍然联网查询</button>' +
+            '</div>'
+        }
+        col.innerHTML = '<div class="col-head"></div><div class="col-local"></div><div class="col-sources">' + inner + '</div>'
+        wrap.appendChild(col)
+      })
+    }
+    var touched = []
+    pairs.forEach(function (p, n) {
+      var k = keys[n]
+      var col = wrap.children[codes.indexOf(p[0])]
+      var srcWrap = col.querySelector('.col-sources')
+      var old = rebuild ? null : run.dom[k]
+      if (isMerged) {
+        run.mergedHtml = run.mergedHtml || {}
+        if (old && old.parentNode === srcWrap && run.mergedHtml[p[0]] === htmls[n]) return
+        var holderM = document.createElement('div')
+        holderM.innerHTML = htmls[n]
+        var freshM = holderM.firstElementChild
+        if (old && old.parentNode === srcWrap) srcWrap.replaceChild(freshM, old)
+        else srcWrap.appendChild(freshM)
+        run.dom[k] = freshM
+        run.mergedHtml[p[0]] = htmls[n]
+        touched.push(k)
+        return
+      }
+      var g = run.sources[p[0]] || (run.sources[p[0]] = {})
+      var gg = g[p[1]] || (g[p[1]] = {})
+      if (old && old.parentNode === srcWrap && gg.html === htmls[n]) return
+      var holder = document.createElement('div')
+      holder.innerHTML = htmls[n]
+      var fresh = holder.firstElementChild
+      if (old && old.parentNode === srcWrap) srcWrap.replaceChild(fresh, old)
+      else srcWrap.insertBefore(fresh, srcWrap.children[ids.indexOf(p[1])] || null)
+      run.dom[k] = fresh
+      gg.html = htmls[n]
+      touched.push(k)
+    })
+    var again = []
+    keys.forEach(function (k, n) {
+      var p = pairs[n]
+      var node = run.dom[k]
+      var b = node && node.querySelector('.group-body')
+      if (b) b.scrollTop = tops[k] || 0
+      if (isMerged) {
+        run.mergedTop = run.mergedTop || {}
+        run.mergedTop[p[0]] = tops[k] || 0
+        return
+      }
+      var gg = run.sources[p[0]][p[1]]
+      gg.top = tops[k] || 0
+      fitList(run, p[0], p[1])
+      // 一直停在底部时加载完一批：占位行变成正式行后高度会差几像素，不能再指望滚动事件。
+      // 底部那一行还露在框里，就接着加载下一批
+      if (gg.more && !gg.loading && gg.status === 'done' && b && b.getClientRects().length) {
+        var f = b.querySelector('.gmore')
+        if (f && f.getBoundingClientRect().top < b.getBoundingClientRect().bottom - 8) again.push(k)
+      }
+    })
+    again.forEach(function (k) {
+      var p = k.split('\u0000')
+      loadMore(p[0], p[1])
+    })
+    // 列头（番号 + 本地已有 + 汇总状态）和列内本地文件列表单独刷新
+    codes.forEach(function (code, ci) {
+      var col = wrap.children[ci]
+      var headEl = col && col.querySelector('.col-head')
+      if (headEl) {
+        var ch = colHead(run, code)
+        if (run.colHtml[code] !== ch) { headEl.innerHTML = ch; run.colHtml[code] = ch }
+      }
+      var locEl = col && col.querySelector('.col-local')
+      if (locEl) {
+        var lh = colLocalHtml(run, code)
+        if (run.colLocalHtml[code] !== lh) { locEl.innerHTML = lh; run.colLocalHtml[code] = lh }
+      }
+    })
+    renderFilterBar()
+  }
+
+  /** 列头：番号 + 本地已有（有文件时可点开看列表）+ 三个来源的汇总状态 */
+  function colHead(run, code) {
+    var st
+    if (run.checkingLocalFirst) {
+      st = '<span class="col-sum running">检查本地…</span>'
+    } else if (run.skippedLocal[code]) {
+      st = '<span class="col-sum mute">已跳过联网</span>'
+    } else {
+      var srcs = run.sources[code] || {}
+      var running = 0
+      var failed = 0
+      var hits = 0
+      run.expected.forEach(function (id) {
+        var g = srcs[id]
+        if (!g || !g.status || g.status === 'running') running++
+        else if (g.status === 'failed') failed++
+        else hits += (g.rows || []).length
+      })
+      st = running
+        ? '<span class="col-sum running">搜索中 ' + (run.expected.length - running) + '/' + run.expected.length + '</span>'
+        : failed === run.expected.length
+          ? '<span class="col-sum bad">全部失败</span>'
+          : '<span class="col-sum ok">命中 ' + hits + '</span>' + (failed ? '<span class="col-sum bad">' + failed + ' 个来源失败</span>' : '')
+    }
+    var l = run.local[code]
+    var loc = '<span class="loc">查本地…</span>'
+    if (l && !l.loading) {
+      if (!l.ok) loc = '<span class="loc warn" title="' + esc(l.reason || '') + '">本地?</span>'
+      else if (!l.files.length) loc = '<span class="loc">本地没有</span>'
+      else loc = '<button class="loc has" data-act="toggle-col-local" data-code="' + esc(code) + '" title="' + esc(l.files.map(function (f) { return f.path }).join('\n')) + '">本地已有 ' + l.files.length + (l.expanded ? ' ▲' : ' ▼') + '</button>'
+    }
+    return '<span class="col-code" title="' + esc(code) + '">' + esc(code) + '</span>' + loc + st
+  }
+
+  /** 多列模式下展开的本地文件列表 */
+  function colLocalHtml(run, code) {
+    var l = run.local[code]
+    if (!l || l.loading || !l.ok || !l.files || !l.files.length || !l.expanded) return ''
+    var html = '<div class="col-local-bar"><span>本地已有 ' + l.files.length + ' 个视频' + (l.truncated ? '（仅前 ' + l.files.length + ' 个）' : '') + '</span>' +
+      '<button class="mini" data-act="open-col-dir" data-code="' + esc(code) + '">打开文件夹</button></div>'
+    l.files.forEach(function (f) {
+      html += '<div class="col-local-row">' +
+        '<span class="name" title="' + esc(f.path) + '">' + esc(f.name) + '</span>' +
+        (f.sizeText ? '<span class="lsize">' + esc(f.sizeText) + '</span>' : '') +
+        '<button class="mini" data-act="open-file" data-path="' + esc(f.path) + '">打开</button>' +
+        '<button class="mini" data-act="show-folder" data-path="' + esc(f.path) + '" title="在资源管理器里定位">定位</button>' +
+        '</div>'
+    })
+    return html
+  }
+
+  /** 组内列表当前滚到了哪里。收起的时候读不出来，用上次记下的 */
+  function listTop(run, code, id) {
+    var g = run.sources[code] && run.sources[code][id]
+    var node = run.dom && run.dom[gKey(code, id)]
+    var b = node && node.querySelector('.group-body')
+    if (b && b.getClientRects().length) return b.scrollTop
+    return (g && g.top) || 0
+  }
+
+  /**
+   * 把列表框的高度定成「正好放下一批」：后面的行和底部那一行都在折叠线以下，
+   * 框里才能滚动，滚到底才加载下一批。一批比窗口还高时由样式里的上限裁掉（见 .group-body）。
+   * 第一批里还有占位行时先不定（占位行比取到结果的行矮），等它们都取到结果再量。
+   */
+  function fitList(run, code, id) {
+    if (hasActiveFilters()) return
+    var g = run.sources[code] && run.sources[code][id]
+    var node = run.dom[gKey(code, id)]
+    if (!g || !node || g.bodyMax || !g.more || g.collapsed) return
+    var b = node.querySelector('.group-body')
+    var foot = b && b.querySelector('.gmore')
+    if (!foot || b.querySelector('.row.pending')) return
+    var h = foot.offsetTop
+    if (!h) return
+    g.bodyMax = h
+    b.style.setProperty('--batch', h + 'px')
+    // 页面上这个节点已经定好高度了：把对应的 html 记下来，下一轮就不会再当成有变化去重建
+    g.html = renderGroup(code, id)
+  }
+
+  /** 再加载一批（列表框滚到底，或者点了底部那一行）。加载中、或者没有更多时不重复触发 */
+  function loadMore(code, srcId) {
+    var run = state.run
+    var g = run && run.sources[code] && run.sources[code][srcId]
+    var h = run && ((run.codeHandles && run.codeHandles[code]) || run.handle)
+    if (!g || !g.more || g.loading || !h || !h.loadMore) return
+    g.loading = true
+    g.loadedMore = true
+    renderResults()
+    h.loadMore(code, srcId).then(null, function (e) {
+      // 正常不会走到：桥接层出错会通过 onState 报 loadError。这里兜底，别让「正在加载」一直挂着
+      if (state.run !== run) return
+      g.loading = false
+      toast('加载下一批失败：' + ((e && (e.reason || e.message)) || '未知原因'))
+      renderResults()
+    })
+  }
+
+  function renderGroup(code, id) {
+    var run = state.run
+    var src = sourceById(id)
+    var g = (run.sources[code] || {})[id] || {}
+    var rows = g.rows || []
+    var st = g.status || 'running'
+    var name = src ? src.name : id
+    var collapsed = g.collapsed ? ' collapsed' : ''
+    var filtering = hasActiveFilters()
+    var body = ''
+    var matched = 0
+    for (var i = 0; i < rows.length; i++) {
+      if (matchesFilters(rows[i])) {
+        body += renderRow(code, id, i, rows[i])
+        matched++
+      }
+    }
+    if (filtering && rows.length > 0 && matched === 0) {
+      body = '<div class="filter-empty">当前筛选条件下无匹配项（共 ' + rows.length + ' 条）</div>'
+    }
+
+    var head = '<span class="gname">' + esc(name) + '</span>'
+    if (st === 'running') {
+      head += '<span class="st running">搜索中…</span>'
+    } else if (st === 'done') {
+      var hasCands = !!(g.candidates && g.candidates.length)
+      // 有相近候选时原因写在说明里（「没有精确匹配，有 N 个相近结果」），不重复一遍
+      head += rows.length
+        ? '<span class="st ok">命中 ' + rows.length + ' 条' + (filtering ? ' · 筛出 ' + matched + ' 条' : '') + '</span>'
+        : (hasCands ? '' : '<span class="st mute">没有搜到结果</span>')
+    } else {
+      head += '<span class="st bad" title="' + esc(g.reason || '') + '">' + esc(g.reason || '搜索失败') + '</span>'
+      if (g.kind === 'auth' || g.kind === 'nocookie') {
+        head += '<button class="mini primary" data-act="open-auth" data-src="' + esc(id) + '">内置窗口验证</button>' +
+          '<button class="mini" data-act="goto-cookie" data-src="' + esc(id) + '">粘贴 Cookie</button>'
+      }
+    }
+    if (g.note) head += '<span class="note">' + esc(g.note) + '</span>'
+    // 还有没加载的：说清楚怎么加载。说明里已经写了还有几条相近结果时就不再重复报数
+    if (st === 'done' && g.more) {
+      head += g.loading
+        ? '<span class="st running">正在加载下一批…</span>'
+        : '<span class="st more">' + (g.note ? '' : '还有 ' + (g.remaining || '') + ' 条 ') + '↓ 在列表里往下滚动加载</span>'
+    }
+    if (st !== 'running' && g.ms) head += '<span class="ms">' + (g.ms / 1000).toFixed(1) + ' 秒</span>'
+    head += '<span class="arrow">▼</span>'
+
+    // 底部那一行放在滚动框里面、折叠线以下：滚到底就看得见，滚到底本身也会触发加载，点它只是多一个入口
+    var foot = ''
+    if (st === 'done' && g.more) {
+      foot = '<div class="gmore load"' + (g.loading ? '' : ' data-act="load-more" data-code="' + esc(code) + '" data-src="' + esc(id) + '"') + '>' +
+        (g.loading ? '正在加载…' : '↓ ' + (g.note ? '' : '还有 ' + (g.remaining || '') + ' 条 · ') + '滚到底或点这里加载') + '</div>'
+    } else if (st === 'done' && g.loadedMore) {
+      foot = '<div class="gmore">已全部加载 · 共 ' + rows.length + ' 条</div>'
+    }
+
+    var cands = ''
+    if (g.candidates && g.candidates.length) {
+      cands = '<div class="cands"><span>相近番号（点一个就按它查）：</span>' + g.candidates.map(function (c) {
+        return '<button class="chip" data-act="pick-code" data-code="' + esc(c) + '">' + esc(c) + '</button>'
+      }).join('') + '</div>'
+    }
+    return '<div class="group' + collapsed + '" data-code="' + esc(code) + '" data-src="' + esc(id) + '"' + (st === 'done' && !rows.length ? ' data-no-collapse="1"' : '') + '>' +
+      '<div class="group-head"' + (rows.length ? ' data-act="toggle-group"' : '') + '>' + head + '</div>' +
+      '<div class="group-body"' + (g.bodyMax ? ' style="--batch:' + g.bodyMax + 'px"' : '') + '>' + body + foot + '</div>' + cands + '</div>'
+  }
+
+  function mergedSortScore(entry) {
+    var r = entry.row
+    var tags = r.tags || []
+    if (isWebLink(r.link)) return -50000
+    var isNear = tags.indexOf('相近') >= 0
+    var s = isNear ? -100000 : 0
+    if (tags.indexOf('字幕') >= 0) s += 130
+    if (tags.indexOf('4K') >= 0) s += 115
+    if (tags.indexOf('无码') >= 0) s += 95
+    if (tags.indexOf('1080p') >= 0 || tags.indexOf('高清') >= 0) s += 75
+    var qCount = tags.filter(function (t) { return t !== '相近' && t !== 'ed2k' && t !== '在线' }).length
+    s += qCount * 18
+    if (entry.sources.length > 1) s += 15
+    var bytes = Number(r.size || 0)
+    if (bytes >= 800 * 1024 * 1024 && bytes <= 15 * 1024 * 1024 * 1024) s += 25
+    else if (bytes >= 25 * 1073741824) s -= 180
+    else if (bytes > 0 && bytes < 300 * 1048576) s -= 160
+    return s
+  }
+
+  function buildMergedRows(run, code, ids) {
+    var byKey = {}
+    var readyList = []
+    var pendingList = []
+    var dupCount = 0
+
+    ids.forEach(function (srcId) {
+      var src = sourceById(srcId)
+      var srcName = src ? src.name : srcId
+      var g = (run.sources[code] || {})[srcId]
+      var rows = (g && g.rows) || []
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i]
+        if (r.state === 'ready' && r.link) {
+          var key = linkKeyOf(r.link)
+          if (byKey[key]) {
+            var ex = byKey[key]
+            dupCount++
+            if (ex.sources.indexOf(srcName) < 0) ex.sources.push(srcName)
+            var mergedTags = (ex.row.tags || []).slice()
+            var rTags = r.tags || []
+            var exNear = mergedTags.indexOf('相近') >= 0
+            var rNear = rTags.indexOf('相近') >= 0
+            rTags.forEach(function (t) {
+              if (mergedTags.indexOf(t) < 0) mergedTags.push(t)
+            })
+            // 只要任意一个来源精确命中，就去掉另一个来源误标的「相近」
+            if (exNear && !rNear) {
+              mergedTags = mergedTags.filter(function (t) { return t !== '相近' })
+            }
+            ex.row.tags = mergedTags
+            if ((r.name || '').length > (ex.row.name || '').length) ex.row.name = r.name
+            if (!ex.row.sub && r.sub) ex.row.sub = r.sub
+            if ((!ex.row.size || ex.row.size === 0) && r.size) {
+              ex.row.size = r.size
+              ex.row.sizeText = r.sizeText
+            }
+            if (!ex.row.date && r.date) ex.row.date = r.date
+          } else {
+            var copyRow = {
+              key: r.key,
+              name: r.name,
+              sub: r.sub,
+              link: r.link,
+              state: r.state,
+              tags: (r.tags || []).slice(),
+              sizeText: r.sizeText,
+              size: r.size,
+              date: r.date,
+              reason: r.reason
+            }
+            var entry = { row: copyRow, refCode: code, refSrc: srcId, refIdx: i, sources: [srcName] }
+            byKey[key] = entry
+            readyList.push(entry)
+          }
+        } else if (r.state === 'pending') {
+          pendingList.push({ row: r, refCode: code, refSrc: srcId, refIdx: i, sources: [srcName] })
+        }
+      }
+    })
+
+    readyList.sort(function (a, b) {
+      var diff = mergedSortScore(b) - mergedSortScore(a)
+      if (diff !== 0) return diff
+      return Number(b.row.size || 0) - Number(a.row.size || 0)
+    })
+
+    return { ready: readyList, pending: pendingList, dupCount: dupCount }
+  }
+
+  function renderMergedGroup(code, ids) {
+    var run = state.run
+    var m = buildMergedRows(run, code, ids)
+    var filtering = hasActiveFilters()
+    var anyRunning = false
+    var moreList = []
+    var candsSet = []
+    var srcStrip = '<div class="m-sources">'
+
+    ids.forEach(function (srcId) {
+      var src = sourceById(srcId)
+      var name = src ? src.name : srcId
+      var g = (run.sources[code] || {})[srcId] || {}
+      var st = g.status || 'running'
+      var cnt = (g.rows || []).length
+      if (st === 'running') {
+        anyRunning = true
+        srcStrip += '<span class="msrc s-' + esc(srcId) + ' st-run"><span class="mdot"></span>' + esc(name) + ' 搜索中…</span>'
+      } else if (st === 'done') {
+        srcStrip += '<span class="msrc s-' + esc(srcId) + '" title="' + esc(g.note || (name + ' 命中 ' + cnt + ' 条')) + '"><span class="mdot"></span>' + esc(name) + ' · ' + cnt + '</span>'
+        if (g.more) moreList.push({ srcId: srcId, name: name, remaining: g.remaining || 0, loading: !!g.loading })
+        if (g.candidates && g.candidates.length) {
+          g.candidates.forEach(function (c) { if (candsSet.indexOf(c) < 0) candsSet.push(c) })
+        }
+      } else {
+        srcStrip += '<span class="msrc s-' + esc(srcId) + ' st-bad" title="' + esc(g.reason || '搜索失败') + '"><span class="mdot"></span>' + esc(name) + ' 失败' +
+          ((g.kind === 'auth' || g.kind === 'nocookie') ? '<button class="mini primary" data-act="open-auth" data-src="' + esc(srcId) + '">验证</button>' : '') +
+          '</span>'
+      }
+    })
+    srcStrip += '</div>'
+
+    var allEntries = m.ready.concat(m.pending)
+    var body = ''
+    var matchedReady = 0
+    for (var i = 0; i < allEntries.length; i++) {
+      var ent = allEntries[i]
+      if (!matchesFilters(ent.row)) continue
+      if (ent.row.state === 'ready') matchedReady++
+      var multi = ent.sources.length > 1
+      var badge = '<span class="src-badge' + (multi ? ' multi' : '') + '" title="' +
+        esc(multi ? ('同时被 ' + ent.sources.length + ' 个来源收录（已去重合并）：' + ent.sources.join(' + ')) : ('来源：' + ent.sources[0])) + '">' +
+        esc(ent.sources.join(' · ')) + '</span>'
+      body += renderRow(ent.refCode, ent.refSrc, ent.refIdx, ent.row, badge)
+    }
+    if (filtering && m.ready.length > 0 && matchedReady === 0 && !m.pending.length) {
+      body = '<div class="filter-empty">当前筛选条件下无匹配项（合并共 ' + m.ready.length + ' 条）</div>'
+    } else if (!allEntries.length && !anyRunning) {
+      body = '<div class="filter-empty">所有已启用来源均未搜到结果</div>'
+    }
+
+    var head = '<span class="gname">合并优选</span>'
+    if (anyRunning && !m.ready.length) {
+      head += '<span class="st running">汇总各来源中…</span>'
+    } else {
+      head += '<span class="st ok">共 ' + m.ready.length + ' 条' + (filtering ? ' · 筛出 ' + matchedReady + ' 条' : '') + '</span>'
+      if (m.dupCount > 0) head += '<span class="note">已去重 ' + m.dupCount + ' 条</span>'
+      if (anyRunning) head += '<span class="st running">仍有来源搜索中…</span>'
+    }
+
+    var foot = ''
+    if (moreList.length) {
+      foot = '<div class="m-more-bar"><span>加载更多：</span>' + moreList.map(function (it) {
+        return '<button class="mini" data-act="load-more" data-code="' + esc(code) + '" data-src="' + esc(it.srcId) + '"' + (it.loading ? ' disabled' : '') + '>' +
+          (it.loading ? (esc(it.name) + ' 加载中…') : (esc(it.name) + (it.remaining ? ' (+' + it.remaining + ')' : ' 更多'))) + '</button>'
+      }).join('') + '</div>'
+    }
+
+    var cands = ''
+    if (candsSet.length && m.ready.length === 0) {
+      cands = '<div class="cands"><span>相近番号（点一个就按它查）：</span>' + candsSet.map(function (c) {
+        return '<button class="chip" data-act="pick-code" data-code="' + esc(c) + '">' + esc(c) + '</button>'
+      }).join('') + '</div>'
+    }
+
+    return '<div class="group merged-group" data-code="' + esc(code) + '" data-src="__merged__" data-no-collapse="1">' +
+      '<div class="group-head">' + head + '</div>' +
+      srcStrip +
+      '<div class="group-body">' + body + foot + '</div>' + cands + '</div>'
+  }
+
+  function anomalyBadgeHtml(r) {
+    var bytes = Number((r && r.size) || 0)
+    if (bytes >= 25 * 1073741824) {
+      return '<span class="tag tpack" title="体积超过 25GB，可能是多部合集包，下载前请确认">疑似合集</span>'
+    }
+    if (bytes > 0 && bytes < 300 * 1048576) {
+      return '<span class="tag tsmall" title="体积不足 300MB，可能是预告片、压缩包或低画质片段">小文件</span>'
+    }
+    return ''
+  }
+
+  function renderRow(code, srcId, i, r, extraBadge) {
+    var key = linkKeyOf(r.link)
+    var mark = state.marks[key] || {}
+    var web = isWebLink(r.link)
+    var picked = !!(r.state === 'ready' && r.link && !web && state.selected[key])
+    var chk = (r.state === 'ready' && r.link && !web)
+      ? '<input type="checkbox" class="rchk" data-act="toggle-pick" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '"' + (picked ? ' checked' : '') + ' title="勾选后可批量发给迅雷或批量复制">'
+      : ''
+    var left = '<div class="rtop">' + chk + '<div class="rmain"><div class="rname" title="' + esc(r.name) + '">' + esc(r.name) + '</div>'
+    if (r.sub) left += '<div class="rsub" title="' + esc(r.sub) + '">' + esc(r.sub) + '</div>'
+    left += '</div></div>'
+
+    var tags = ''
+    ;(r.tags || []).forEach(function (t) {
+      tags += '<span class="tag ' + (TAG_CLASS[t] || '') + '">' + esc(t) + '</span>'
+    })
+    if (!web) tags += anomalyBadgeHtml(r)
+    if (extraBadge) tags += extraBadge
+
+    var meta = '<span class="size">' + esc(r.sizeText || '') + '</span><span class="date">' + esc(r.date || '') + '</span>'
+
+    var right = ''
+    if (r.state === 'ready') {
+      var copiedTip = mark.copied ? ' title="已复制 · ' + esc(fmtTime(mark.copied)) + '"' : ''
+      if (web) {
+        right = '<button class="mini primary" data-act="open-web" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '" title="在系统默认浏览器中打开此页面">打开</button>' +
+          '<button class="mini' + (mark.copied ? ' done' : '') + '" data-act="copy" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '"' + copiedTip + '>' +
+          (mark.copied ? '已复制' : '复制') + '</button>'
+      } else {
+        var sentTip = mark.sent ? ' title="已发送 · ' + esc(fmtTime(mark.sent)) + '"' : ''
+        right = '<button class="mini primary' + (mark.sent ? ' done' : '') + '" data-act="send" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '"' + sentTip + '>' +
+          (mark.sent ? '已发送' : '迅雷') + '</button>' +
+          '<button class="mini' + (mark.copied ? ' done' : '') + '" data-act="copy" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '"' + copiedTip + '>' +
+          (mark.copied ? '已复制' : '复制') + '</button>'
+      }
+    } else if (r.state === 'pending') {
+      right = '<span class="st running">' + esc(r.reason || '正在取磁力…') + '</span>'
+    } else {
+      right = '<span class="st bad">' + esc(r.reason || '取不到磁力') + '</span>'
+    }
+    return '<div class="row ' + esc(r.state) + (picked ? ' picked' : '') + '">' + left + tags + meta + right + '</div>'
+  }
+
+  function persistMarks(updates) {
+    if (!updates || !updates.length) return
+    updates.forEach(function (u) {
+      if (!u.key) return
+      var m = state.marks[u.key] || (state.marks[u.key] = {})
+      if (u.sent) m.sent = u.sent
+      if (u.copied) m.copied = u.copied
+      if (u.code) m.code = u.code
+      if (u.name) m.name = u.name
+    })
+    svc.saveMarks(updates).catch(function () {})
+  }
+
+  function writeClipboard(text) {
+    return new Promise(function (resolve, reject) {
+      try {
+        if (utools && typeof utools.copyText === 'function') {
+          var p = utools.copyText(text)
+          if (p && typeof p.then === 'function') p.then(resolve, reject)
+          else resolve()
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(resolve, function () {
+            var ta = document.createElement('textarea')
+            ta.value = text
+            ta.style.position = 'fixed'
+            ta.style.opacity = '0'
+            document.body.appendChild(ta)
+            ta.select()
+            var ok = document.execCommand('copy')
+            document.body.removeChild(ta)
+            if (ok) resolve(); else reject(new Error('剪贴板写入被拒绝'))
+          })
+        } else {
+          reject(new Error('没有可用的复制接口'))
+        }
+      } catch (e) { reject(e) }
+    })
+  }
+
+  function doSend(code, srcId, idx, btn) {
+    var r = rowAt(code, srcId, idx)
+    if (!r || !r.link) return
+    var link = r.link
+    var key = linkKeyOf(link)
+    if (btn) { btn.disabled = true; btn.textContent = '发送中…' }
+    // 结果列表只在「这一组的 HTML 变了」时才重绘：重发一条已经发送过的，状态没变就不重绘，
+    // 被原地改成「发送中…」的旧按钮还在页面上——那就按当前状态把它恢复，不能一直卡着
+    var settle = function () {
+      if (btn && btn.isConnected) {
+        btn.disabled = false
+        btn.textContent = (state.marks[key] && state.marks[key].sent) ? '已发送' : '迅雷'
+      }
+    }
+    svc.sendToHandler(link, { name: r.name }).then(function (res) {
+      if (res && res.ok) {
+        persistMarks([{ key: key, sent: Date.now(), copied: null, code: code, name: r.name || '' }])
+        if (state.run) renderResults()
+        settle()
+        // 桥接层只在链接真的交到迅雷手里时才报成功（系统的处理程序是别的软件时不会交出去）
+        toast('已交给迅雷：在迅雷的「新建任务」窗口里确认，保存位置也在那里改')
+      } else {
+        settle()
+        toast('发送失败：' + ((res && res.reason) || '未知原因'))
+      }
+    }, function (e) {
+      settle()
+      toast('发送失败：' + ((e && (e.reason || e.message)) || '未知原因'))
+    })
+  }
+
+  function doCopy(code, srcId, idx) {
+    var r = rowAt(code, srcId, idx)
+    if (!r || !r.link) return
+    writeClipboard(r.link).then(function () {
+      var key = linkKeyOf(r.link)
+      persistMarks([{ key: key, sent: null, copied: Date.now(), code: code, name: r.name || '' }])
+      if (state.run) renderResults()
+      toast(isWebLink(r.link) ? '已复制网页链接' : '已复制磁力链接')
+    }, function (e) {
+      toast('复制失败：' + ((e && (e.reason || e.message)) || '未知原因'))
+    })
+  }
+
+  function doOpenWeb(code, srcId, idx) {
+    var r = rowAt(code, srcId, idx)
+    if (!r || !r.link) return
+    openPath(r.link)
+  }
+
+  // ---------------- 批量勾选 + 智能预选 + 底部悬浮条 ----------------
+  function togglePick(code, srcId, idx) {
+    var r = rowAt(code, srcId, idx)
+    if (!r || !r.link || isWebLink(r.link)) return
+    var key = linkKeyOf(r.link)
+    if (state.selected[key]) {
+      delete state.selected[key]
+    } else {
+      state.selected[key] = { key: key, link: r.link, name: r.name || '', code: code, srcId: srcId }
+    }
+    if (state.run) renderResults()
+    renderBatchBar()
+  }
+
+  function renderBatchBar() {
+    var bar = $('batchBar')
+    if (!bar) return
+    var count = Object.keys(state.selected).length
+    var visible = count > 0 && state.tab === 'search'
+    $('batchCount').textContent = '已选 ' + count + ' 项'
+    bar.classList.toggle('show', visible)
+    document.body.classList.toggle('has-batch', visible)
+  }
+
+  function clearSelection() {
+    state.selected = {}
+    if (state.run) renderResults()
+    renderBatchBar()
+  }
+
+  function scoreRowForPick(r) {
+    var tags = r.tags || []
+    if (tags.indexOf('相近') >= 0) return -1e9
+    var mark = state.marks[linkKeyOf(r.link)] || {}
+    var s = 0
+    if (!mark.sent) s += 500
+    if (tags.indexOf('字幕') >= 0) s += 130
+    if (tags.indexOf('4K') >= 0) s += 110
+    if (tags.indexOf('无码') >= 0) s += 95
+    if (tags.indexOf('1080p') >= 0 || tags.indexOf('高清') >= 0) s += 75
+    s += tags.length * 15
+    var bytes = Number(r.size || 0)
+    if (bytes >= 800 * 1024 * 1024 && bytes <= 15 * 1024 * 1024 * 1024) s += 30
+    else if (bytes >= 25 * 1073741824) s -= 180
+    else if (bytes > 0 && bytes < 300 * 1048576) s -= 160
+    return s
+  }
+
+  function smartPick() {
+    var run = state.run
+    if (!run) return
+    var pickedCount = 0
+    var skippedLocalCount = 0
+    run.codes.forEach(function (code) {
+      var l = run.local[code]
+      if (l && l.ok && l.files && l.files.length > 0) {
+        skippedLocalCount++
+        return
+      }
+      var best = null
+      var bestScore = -1e8
+      var srcs = run.sources[code] || {}
+      var ids = run.expected.length ? run.expected : Object.keys(srcs)
+      var merged = buildMergedRows(run, code, ids).ready
+      merged.forEach(function (ent) {
+        var r = ent.row
+        if (r.state !== 'ready' || !r.link || isWebLink(r.link) || !matchesFilters(r)) return
+        var sc = scoreRowForPick(r) + (ent.sources.length > 1 ? 15 : 0)
+        if (sc > bestScore) {
+          bestScore = sc
+          best = { key: linkKeyOf(r.link), link: r.link, name: r.name || '', code: code, srcId: ent.refSrc }
+        }
+      })
+      if (best) {
+        state.selected[best.key] = best
+        pickedCount++
+      }
+    })
+    renderResults()
+    renderBatchBar()
+    if (pickedCount > 0) {
+      toast('已智能预选 ' + pickedCount + ' 条最佳资源' + (skippedLocalCount ? '（已自动跳过 ' + skippedLocalCount + ' 个本地已有番号）' : ''))
+    } else if (skippedLocalCount > 0) {
+      toast('当前列表中的番号本地均已存在，没有需要预选的新资源')
+    } else {
+      toast('当前筛选条件下没有可预选的精确匹配资源')
+    }
+  }
+
+  function doBatchSend() {
+    var keys = Object.keys(state.selected)
+    if (!keys.length) return
+    var list = keys.map(function (k) { return state.selected[k] })
+    var btn = $('btnBatchSend')
+    if (btn) { btn.disabled = true; btn.textContent = '批量发送中…' }
+    var restore = function () {
+      if (btn) { btn.disabled = false; btn.textContent = '一键发给迅雷' }
+    }
+    svc.sendBatchToHandler(list.map(function (it) { return { link: it.link, name: it.name } })).then(function (res) {
+      restore()
+      if (res && res.ok) {
+        var now = Date.now()
+        persistMarks(list.map(function (it) {
+          return { key: it.key, sent: now, copied: null, code: it.code, name: it.name }
+        }))
+        state.selected = {}
+        if (state.run) renderResults()
+        renderBatchBar()
+        toast('已将 ' + (res.sent || list.length) + ' 条任务一次性交给迅雷，请在迅雷窗口里确认保存位置')
+      } else {
+        toast('批量发送失败：' + ((res && res.reason) || '未知原因'))
+      }
+    }, function (e) {
+      restore()
+      toast('批量发送失败：' + ((e && (e.reason || e.message)) || '未知原因'))
+    })
+  }
+
+  function doBatchCopy() {
+    var keys = Object.keys(state.selected)
+    if (!keys.length) return
+    var list = keys.map(function (k) { return state.selected[k] })
+    var text = list.map(function (it) { return it.link }).join('\n')
+    writeClipboard(text).then(function () {
+      var now = Date.now()
+      persistMarks(list.map(function (it) {
+        return { key: it.key, sent: null, copied: now, code: it.code, name: it.name }
+      }))
+      state.selected = {}
+      if (state.run) renderResults()
+      renderBatchBar()
+      toast('已批量复制 ' + list.length + ' 条链接（每行一条）')
+    }, function (e) {
+      toast('批量复制失败：' + ((e && (e.reason || e.message)) || '未知原因'))
+    })
+  }
+
+  // ---------------- 最近查询 ----------------
+  function renderHist() {
+    var recent = (state.cfg && state.cfg.recent) || []
+    var html = ''
+    if (!recent.length) {
+      html = '<div class="hist-empty">还没有查询记录</div>'
+    } else {
+      html = recent.map(function (r) {
+        return '<div class="hist-item" data-act="pick-recent" data-code="' + esc(r.code) + '">' +
+          '<span>' + esc(r.code) + '</span><time>' + esc(fmtShort(r.time)) + '</time></div>'
+      }).join('') + '<div class="hist-item clear" data-act="clear-recent">清空记录</div>'
+    }
+    $('histPop').innerHTML = html
+  }
+
+  function openHist() {
+    state.histOpen = true
+    renderHist()
+    $('histPop').classList.add('show')
+    $('btnHist').classList.add('show')
+  }
+
+  function closeHist() {
+    state.histOpen = false
+    $('histPop').classList.remove('show')
+    $('btnHist').classList.remove('show')
+  }
+
+  function toggleHist() {
+    if (state.histOpen) closeHist()
+    else openHist()
+  }
+
+  // ---------------- 发送记录与本地入库回查 ----------------
+  function sortedMarkEntries() {
+    var m = state.marks || {}
+    return Object.keys(m).map(function (k) {
+      var v = m[k] || {}
+      var ts = Math.max(Number(v.sent || 0), Number(v.copied || 0))
+      return { key: k, sent: v.sent || 0, copied: v.copied || 0, code: (v.code || '').trim(), name: v.name || '', ts: ts }
+    }).sort(function (a, b) { return b.ts - a.ts })
+  }
+
+  function renderHistoryPane() {
+    var el = $('historyView')
+    if (!el) return
+    var all = sortedMarkEntries()
+    if (!all.length) {
+      el.innerHTML = '<div class="empty"><span class="big">📋</span>还没有发送或复制记录<br>在搜索页点「迅雷」「一键发给迅雷」或「复制」后，会自动记在这里方便日后回查是否已下载入库</div>'
+      return
+    }
+    // 统计已检查番号的入库/缺失情况
+    var uniqCodes = []
+    var checkedCount = 0
+    var foundCount = 0
+    var missingCodes = []
+    all.forEach(function (it) {
+      if (!it.code || uniqCodes.indexOf(it.code) >= 0) return
+      uniqCodes.push(it.code)
+      var st = state.histLocal[it.code]
+      if (st && st.checked) {
+        checkedCount++
+        if (st.ok && st.files && st.files.length > 0) foundCount++
+        else if (st.ok) missingCodes.push(it.code)
+      }
+    })
+
+    var f = state.histFilter || 'all'
+    var filtered = all.filter(function (it) {
+      if (f === 'sent') return !!it.sent
+      if (f === 'missing') {
+        if (!it.code) return false
+        var st = state.histLocal[it.code]
+        return !!(st && st.checked && st.ok && (!st.files || !st.files.length))
+      }
+      return true
+    })
+
+    var html = '<div class="hist-toolbar">' +
+      '<button class="btn primary" data-act="check-marks-local"' + (state.histChecking ? ' disabled' : '') + '>' +
+      (state.histChecking ? '正在用 Everything 检查…' : '🔍 一键检查本地入库情况（' + uniqCodes.length + ' 个番号）') + '</button>' +
+      '<button class="fchip' + (f === 'all' ? ' on' : '') + '" data-act="hist-filter" data-hf="all">全部 (' + all.length + ')</button>' +
+      '<button class="fchip' + (f === 'sent' ? ' on' : '') + '" data-act="hist-filter" data-hf="sent">仅已发送</button>' +
+      '<button class="fchip' + (f === 'missing' ? ' on' : '') + '" data-act="hist-filter" data-hf="missing">仅未入库' + (missingCodes.length ? ' (' + missingCodes.length + ')' : '') + '</button>'
+    if (missingCodes.length > 0) {
+      html += '<button class="btn" data-act="recheck-missing-all" title="把所有本地未找到的番号一次性加入搜索/批量队列重查">重查未入库 (' + missingCodes.length + ')</button>'
+    }
+    html += '<span class="gap"></span>' +
+      '<button class="btn" data-act="clear-marks">清空记录</button>' +
+      '</div>'
+
+    if (checkedCount > 0) {
+      html += '<div class="hist-summary">' +
+        '<span>已核验 <b>' + checkedCount + '</b> / ' + uniqCodes.length + ' 个番号</span>' +
+        '<span class="ok-text">✓ 已入库 ' + foundCount + ' 个</span>' +
+        '<span class="warn-text">⚠ 本地未找到 ' + missingCodes.length + ' 个</span>' +
+        '</div>'
+    }
+
+    if (!filtered.length) {
+      html += '<div class="empty">当前筛选条件下没有记录' + (f === 'missing' && !checkedCount ? '<br>请先点上方「一键检查本地入库情况」' : '') + '</div>'
+      el.innerHTML = html
+      return
+    }
+
+    html += '<div class="hlist">'
+    filtered.forEach(function (it) {
+      var st = it.code ? state.histLocal[it.code] : null
+      var statHtml = '<span class="hstat mute">未检查</span>'
+      var actsHtml = ''
+      if (!it.code) {
+        statHtml = '<span class="hstat mute">无番号</span>'
+      } else if (st && st.loading) {
+        statHtml = '<span class="st running">检查中…</span>'
+      } else if (st && st.checked) {
+        if (!st.ok) {
+          statHtml = '<span class="hstat miss" title="' + esc(st.reason || '') + '">检查失败</span>'
+        } else if (st.files && st.files.length > 0) {
+          var topFile = st.files[0]
+          statHtml = '<span class="hstat ok" title="' + esc(topFile.path) + '">✓ 已入库' + (topFile.sizeText ? ' · ' + esc(topFile.sizeText) : '') + (st.files.length > 1 ? ' (' + st.files.length + '个)' : '') + '</span>'
+          actsHtml = '<button class="mini" data-act="open-file" data-path="' + esc(topFile.path) + '">打开</button>' +
+            '<button class="mini" data-act="show-folder" data-path="' + esc(topFile.path) + '">定位</button>'
+        } else {
+          statHtml = '<span class="hstat miss">⚠ 本地未找到</span>'
+          actsHtml = '<button class="mini primary" data-act="pick-recent" data-code="' + esc(it.code) + '">重查换源</button>'
+        }
+      } else {
+        actsHtml = '<button class="mini" data-act="pick-recent" data-code="' + esc(it.code) + '">去查</button>'
+      }
+
+      var kindBadges = ''
+      if (it.sent) kindBadges += '<span class="tag ted2k">已发送 ' + esc(fmtTime(it.sent)) + '</span>'
+      if (it.copied) kindBadges += '<span class="tag tnear">已复制 ' + esc(fmtTime(it.copied)) + '</span>'
+
+      html += '<div class="hrow">' +
+        (it.code ? '<button class="hcode" data-act="pick-recent" data-code="' + esc(it.code) + '" title="点击重新查询该番号">' + esc(it.code) + '</button>' : '<span class="hstat mute">—</span>') +
+        '<div class="hmain"><div class="hname" title="' + esc(it.name || it.key) + '">' + esc(it.name || it.key) + '</div>' +
+        '<div class="hmeta">' + kindBadges + '</div></div>' +
+        statHtml +
+        '<div class="hacts">' + actsHtml + '</div>' +
+        '</div>'
+    })
+    html += '</div>'
+    el.innerHTML = html
+  }
+
+  function checkMarksLocalAll() {
+    if (state.histChecking) return
+    var all = sortedMarkEntries()
+    var codes = []
+    all.forEach(function (it) {
+      if (it.code && codes.indexOf(it.code) < 0) codes.push(it.code)
+    })
+    if (!codes.length) { toast('记录里没有可核验的番号'); return }
+    state.histChecking = true
+    codes.forEach(function (c) { state.histLocal[c] = { loading: true, checked: false } })
+    renderHistoryPane()
+
+    var cursor = 0
+    var conc = 6
+    var next = function () {
+      if (cursor >= codes.length) return Promise.resolve()
+      var c = codes[cursor++]
+      return svc.findExisting(c).then(function (r) {
+        state.histLocal[c] = {
+          loading: false,
+          checked: true,
+          ok: !!(r && r.ok),
+          files: (r && r.files) || [],
+          reason: (r && r.reason) || ''
+        }
+        if (state.tab === 'history') renderHistoryPane()
+      }, function (e) {
+        state.histLocal[c] = { loading: false, checked: true, ok: false, files: [], reason: String(e || '') }
+        if (state.tab === 'history') renderHistoryPane()
+      }).then(next)
+    }
+    var workers = []
+    for (var i = 0; i < Math.min(conc, codes.length); i++) workers.push(next())
+    Promise.all(workers).then(function () {
+      state.histChecking = false
+      if (state.tab === 'history') renderHistoryPane()
+      toast('本地入库情况核验完成（共 ' + codes.length + ' 个番号）')
+    })
+  }
+
+  function recheckMissingCodes() {
+    var all = sortedMarkEntries()
+    var missing = []
+    all.forEach(function (it) {
+      if (!it.code || missing.indexOf(it.code) >= 0) return
+      var st = state.histLocal[it.code]
+      if (st && st.checked && st.ok && (!st.files || !st.files.length)) missing.push(it.code)
+    })
+    if (!missing.length) { toast('没有未入库的番号'); return }
+    showTab('search')
+    $('code').value = missing.join(',')
+    startSearch()
+  }
+
+  // ---------------- 来源页 ----------------
+  function renderSources() {
+    var html = ''
+    var restoreBtn = $('btnRestoreSources')
+    if (restoreBtn) restoreBtn.style.display = (state.cfg.sources.length < DEFAULT_SOURCES.length) ? '' : 'none'
+    state.cfg.sources.forEach(function (s) {
+      var sorts = SORTS[s.id] || [{ v: 'site', t: '站点顺序' }]
+      var tst = state.srcTests[s.id]
+      var sc = sourceScopeOf(s)
+      var mbCls = sc === 'both' ? 'm-both' : (sc === 'fc2' ? 'm-fc2' : 'm-jav')
+      var scopeSel = '<select class="mode-badge ' + mbCls + '" data-field="scope" data-src="' + esc(s.id) + '" title="点击设置该来源参与哪种查询模式">' +
+        '<option value="jav"' + (sc === 'jav' ? ' selected' : '') + '>仅 JAV</option>' +
+        '<option value="fc2"' + (sc === 'fc2' ? ' selected' : '') + '>仅 FC2</option>' +
+        '<option value="both"' + (sc === 'both' ? ' selected' : '') + '>JAV + FC2</option>' +
+        '</select>'
+      var delBtn = s.id !== 'cilisousuo'
+        ? '<button type="button" class="mini danger" data-act="delete-source" data-src="' + esc(s.id) + '" style="margin-left:6px" title="删除这个来源">删除</button>'
+        : ''
+      html += '<div class="card" data-src="' + esc(s.id) + '">' +
+        '<div class="card-head">' +
+        '<span class="cname">' + esc(s.name) + '</span>' +
+        scopeSel +
+        '<span class="cdesc">' + esc(SOURCE_DESC[s.id] || '') + '</span>' +
+        '<button type="button" class="mini" data-act="test-source" data-src="' + esc(s.id) + '"' + (tst && tst.loading ? ' disabled' : '') + ' style="margin-left:auto">' +
+        (tst && tst.loading ? '测速中…' : '⚡ 测速') + '</button>' +
+        delBtn +
+        '<span class="switch" style="margin-left:6px" title="启用后参与搜索"><input type="checkbox" data-field="enabled" data-src="' + esc(s.id) + '"' + (s.enabled ? ' checked' : '') + '>' +
+        '<span class="track"></span><span class="knob"></span></span>' +
+        '</div>' +
+        '<div class="src-test-box" id="srcTest-' + esc(s.id) + '"></div>' +
+        '<div class="card-body">' +
+        '<div class="frow"><label>网址</label>' +
+        '<textarea data-field="urls" data-src="' + esc(s.id) + '" spellcheck="false" placeholder="https://…">' + esc(s.urls.join('\n')) + '</textarea></div>' +
+        '<div class="fhint">一行一个。按顺序试，前面的连不上才用后面的；留着默认值就是官网地址</div>' +
+        '<div class="frow"><label>每次展示</label>' +
+        '<input type="number" min="1" max="50" step="1" data-field="limit" data-src="' + esc(s.id) + '" value="' + esc(s.limit) + '">' +
+        '<span class="fhint" style="margin:0;line-height:30px">条（1–50），在那一组里往下滚动再加载同样多</span>' +
+        '<label style="width:auto;margin-left:12px">排序</label>' +
+        '<select data-field="sort" data-src="' + esc(s.id) + '">' +
+        sorts.map(function (o) { return '<option value="' + o.v + '"' + (s.sort === o.v ? ' selected' : '') + '>' + o.t + '</option>' }).join('') +
+        '</select></div>' +
+        '</div>'
+      if (COOKIE_SOURCES[s.id]) html += cookieBoxHtml(s.id)
+      html += '</div>'
+    })
+    $('sourceCards').innerHTML = html
+    renderAllSourceTestBoxes()
+  }
+
+  function deleteSource(id) {
+    if (!state.cfg || id === 'cilisousuo') return
+    var s = sourceById(id)
+    if (!s) return
+    if (!window.confirm('确定删除来源「' + s.name + '」吗？（后续可点顶部的「恢复默认来源」找回）')) return
+    if (state.authOpen[id]) {
+      svc.closeAuthWindow(id).catch(function () {})
+      delete state.authOpen[id]
+    }
+    delete state.srcTests[id]
+    state.cfg.sources = state.cfg.sources.filter(function (x) { return x.id !== id })
+    svc.saveConfig(state.cfg).then(function (r) {
+      if (!r || !r.ok) { toast((r && r.reason) || '删除失败'); return }
+      state.cfg = r.config
+      renderSources()
+      renderCookieStatus()
+      renderChips()
+      toast('已删除来源「' + s.name + '」')
+    })
+  }
+
+  function restoreDefaultSources() {
+    if (!state.cfg) return
+    DEFAULT_SOURCES.forEach(function (d) {
+      if (!sourceById(d.id)) {
+        state.cfg.sources.push({ id: d.id, name: d.name, enabled: true, urls: d.urls.slice(), limit: 5, sort: 'tags', scope: d.scope })
+      }
+    })
+    svc.saveConfig(state.cfg).then(function (r) {
+      if (!r || !r.ok) { toast((r && r.reason) || '恢复失败'); return }
+      state.cfg = r.config
+      renderSources()
+      renderCookieStatus()
+      renderChips()
+      toast('已恢复默认来源')
+    })
+  }
+
+  function renderSourceTestBox(id) {
+    var el = $('srcTest-' + id)
+    if (!el) return
+    var st = state.srcTests[id]
+    if (!st) { el.innerHTML = ''; return }
+    if (st.loading) {
+      el.innerHTML = '<div class="src-test-row"><span class="st running">正在测试域名连通性与延迟…</span></div>'
+      return
+    }
+    var data = st.data
+    if (!data || !data.results || !data.results.length) {
+      el.innerHTML = '<div class="src-test-row"><span class="bad-text">没有可测试的域名</span></div>'
+      return
+    }
+    var via = data.viaProxy ? '经系统代理' : '直连'
+    var html = ''
+    data.results.forEach(function (r) {
+      var cls = !r.ok ? 'bad' : (r.ms < 1500 ? 'fast' : 'slow')
+      var msText = r.ok ? (r.ms + ' ms') : (r.ms ? ('失败 · ' + r.ms + ' ms') : '失败')
+      var authBtn = (r.cookieState === 'invalid' || r.cookieState === 'missing') && COOKIE_SOURCES[id]
+        ? '<button class="mini primary" data-act="open-auth" data-src="' + esc(id) + '">内置窗口验证</button>'
+        : ''
+      html += '<div class="src-test-row">' +
+        '<span class="tms ' + cls + '">' + esc(msText) + '</span>' +
+        '<span class="turl">' + esc(r.url) + '</span>' +
+        '<span class="tnote">' + esc(r.note) + '（' + via + '）</span>' +
+        authBtn +
+        '</div>'
+    })
+    el.innerHTML = html
+  }
+
+  function renderAllSourceTestBoxes() {
+    if (!state.cfg) return
+    state.cfg.sources.forEach(function (s) { renderSourceTestBox(s.id) })
+  }
+
+  function runTestSource(id) {
+    state.srcTests[id] = { loading: true, data: null }
+    renderSourceTestBox(id)
+    var btn = document.querySelector('#sourceCards [data-act="test-source"][data-src="' + id + '"]')
+    if (btn) { btn.disabled = true; btn.textContent = '测速中…' }
+    return svc.testSource(id).then(function (data) {
+      state.srcTests[id] = { loading: false, data: data }
+      renderSourceTestBox(id)
+      if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '⚡ 测速' }
+    }, function (e) {
+      state.srcTests[id] = {
+        loading: false,
+        data: { sourceId: id, viaProxy: false, results: [{ url: '', ok: false, ms: 0, status: 0, cookieState: 'na', note: String(e || '测速失败') }] }
+      }
+      renderSourceTestBox(id)
+      if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '⚡ 测速' }
+    })
+  }
+
+  function runTestAllSources() {
+    if (!state.cfg) return
+    var btn = $('btnTestAllSources')
+    if (btn) { btn.disabled = true; btn.textContent = '测速中…' }
+    Promise.all(state.cfg.sources.map(function (s) { return runTestSource(s.id) })).then(function () {
+      if (btn) { btn.disabled = false; btn.textContent = '⚡ 一键测速全部来源' }
+      toast('全部来源连通性测速完成')
+    })
+  }
+
+  function cookieBoxHtml(id) {
+    var k = COOKIE_SOURCES[id]
+    return '<div class="card-body cookie-box">' +
+      '<div class="cookie-head-row">' +
+        '<div class="cookie-title">Cookie</div>' +
+        '<button class="btn primary" data-act="open-auth" data-src="' + esc(id) + '" title="在内置网页窗口打开站点，点完验证后自动抓取保存 Cookie">🌐 内置窗口验证（免手工复制）</button>' +
+      '</div>' +
+      '<div id="authBar-' + id + '"></div>' +
+      '<div class="cookie-status" id="cookieStatus-' + id + '"></div>' +
+      '<div class="frow"><label>手工粘贴</label>' +
+      '<textarea id="cookieText-' + id + '" data-cookie="' + id + '" spellcheck="false" placeholder="' + esc(k.placeholder) + '"></textarea></div>' +
+      '<div class="cookie-preview" id="cookiePreview-' + id + '"></div>' +
+      '<div class="actions">' +
+      '<button class="btn" data-act="save-cookie" data-src="' + esc(id) + '">保存粘贴内容</button>' +
+      '<button class="btn" data-act="clear-cookie" data-src="' + esc(id) + '">清除</button>' +
+      '<span class="gap"></span>' +
+      '<span class="chips-hint">' + esc(k.keep) + '</span>' +
+      '</div></div>'
+  }
+
+  function renderAuthBars() {
+    Object.keys(COOKIE_SOURCES).forEach(function (id) {
+      var el = $('authBar-' + id)
+      if (!el) return
+      if (!state.authOpen[id]) { el.innerHTML = ''; return }
+      var tip = id === 'ltxlib'
+        ? '内置验证窗口已打开：请在弹出窗口完成人机验证并点开任意影片（检测到 ltx_pass 后会自动抓取保存并关闭窗口）。'
+        : (id === 'javdb'
+          ? '内置验证窗口已打开：请在弹出窗口登录 JavDB 账号，登录跳转后会自动保存会话 Cookie（若未自动关闭，可点右侧手动提取）。'
+          : '内置验证窗口已打开：请在弹出窗口点通过年龄验证，看到首页列表后会自动保存（若未自动关闭，可点右侧手动提取）。')
+      el.innerHTML = '<div class="auth-bar">' +
+        '<span class="auth-msg">' + esc(tip) + '</span>' +
+        '<button class="mini primary" data-act="capture-auth" data-src="' + esc(id) + '">提取并保存 Cookie</button>' +
+        '<button class="mini" data-act="close-auth" data-src="' + esc(id) + '">关闭窗口</button>' +
+        '</div>'
+    })
+  }
+
+  function openAuthWindow(sourceId) {
+    if (!COOKIE_SOURCES[sourceId]) return
+    svc.openAuthWindow(sourceId).then(function (r) {
+      if (r && r.ok) {
+        state.authOpen[sourceId] = true
+        renderAuthBars()
+        var src = sourceById(sourceId)
+        toast('已打开 ' + (src ? src.name : sourceId) + ' 内置验证窗口：请在弹出的窗口里完成验证')
+      } else {
+        toast((r && r.reason) || '无法打开内置验证窗口')
+      }
+    }, function (e) {
+      toast('打开验证窗口失败：' + String(e || ''))
+    })
+  }
+
+  function captureAuthCookie(sourceId) {
+    svc.captureAuthCookie(sourceId).then(function (r) {
+      if (r && r.ok) {
+        delete state.authOpen[sourceId]
+        renderAuthBars()
+        renderCookieStatus()
+        loadEnv()
+      } else {
+        toast((r && r.reason) || '尚未检测到有效 Cookie，请先在验证窗口里完成验证')
+      }
+    }, function (e) {
+      toast('提取失败：' + String(e || ''))
+    })
+  }
+
+  function onCookieCaptured(p) {
+    if (!p || !p.sourceId) return
+    delete state.authOpen[p.sourceId]
+    renderAuthBars()
+    renderCookieStatus()
+    loadEnv()
+    var src = sourceById(p.sourceId)
+    var name = src ? src.name : p.sourceId
+    toast(name + ' Cookie 已' + (p.auto ? '自动' : '') + '抓取并保存（' + (p.preview || '') + '）')
+  }
+
+  function onAuthWindowClosed(p) {
+    if (!p || !p.sourceId) return
+    delete state.authOpen[p.sourceId]
+    renderAuthBars()
+  }
+
+  function renderCookieStatus() {
+    Object.keys(COOKIE_SOURCES).forEach(function (id) {
+      var el = $('cookieStatus-' + id)
+      if (!el) return
+      svc.getCookieInfo(id).then(function (info) {
+        if (!info) return
+        if (info.set) {
+          el.className = 'cookie-status'
+          el.innerHTML = '已保存 · ' + esc(fmtTime(info.savedAt)) + '　<span class="mono">' + esc(info.preview) + '</span><br>' +
+            '存放位置：<span class="mono">' + esc(info.path) + '</span>'
+        } else {
+          el.className = 'cookie-status missing'
+          el.textContent = COOKIE_SOURCES[id].missing
+        }
+      })
+    })
+  }
+
+  function renderCookiePreview(id) {
+    var el = $('cookiePreview-' + id)
+    var ta = $('cookieText-' + id)
+    if (!el || !ta) return
+    var t = ta.value.trim()
+    if (!t) { el.textContent = ''; el.className = 'cookie-preview'; return }
+    svc.previewCookie(t, id).then(function (p) {
+      if (ta.value.trim() !== t) return
+      if (p && p.ok) {
+        el.className = 'cookie-preview'
+        el.textContent = '将保存：' + p.preview +
+          (p.dropped ? '（自动丢弃 ' + p.dropped + ' ' + COOKIE_SOURCES[id].dropped + '）' : '') +
+          (id === 'javbus' && !p.hasSession ? '。注意：里面没有 PHPSESSID，多半通不过验证' : '')
+      } else {
+        el.className = 'cookie-preview bad'
+        el.textContent = (p && p.reason) || '无法识别'
+      }
+    })
+  }
+
+  /** 来源页里某个字段改了：写回配置 */
+  function saveSourceField(srcId, field, value) {
+    var s = sourceById(srcId)
+    if (!s) return
+    if (field === 'enabled') s.enabled = !!value
+    else if (field === 'urls') s.urls = String(value).split(/[\s,，;；]+/).filter(Boolean)
+    else if (field === 'limit') s.limit = parseInt(value, 10) || 5
+    else if (field === 'sort') s.sort = value
+    else if (field === 'scope') s.scope = value
+    svc.saveConfig(state.cfg).then(function (r) {
+      if (!r || !r.ok) { toast((r && r.reason) || '保存失败'); return }
+      state.cfg = r.config
+      renderChips()
+      syncSourceSwitches()
+      // 开关、适用模式和搜索页上方那一排是联动的：输入框里有番号就按新的来源组合重查。
+      // 每次展示几条、排序、网址改完不自动重查，提醒一下当前结果是按旧设置搜的
+      if (field === 'enabled' || field === 'scope') {
+        if ($('code').value.trim()) startSearch()
+      } else if (state.run) {
+        toast('已保存；点「查询」会按新的设置重新搜索')
+      }
+    })
+  }
+
+  function syncSourceSwitches() {
+    var boxes = document.querySelectorAll('input[data-field="enabled"]')
+    for (var i = 0; i < boxes.length; i++) {
+      var s = sourceById(boxes[i].getAttribute('data-src'))
+      if (s) boxes[i].checked = s.enabled
+    }
+    // 网址被规范化过（去掉空行等）：回写到输入框
+    var areas = document.querySelectorAll('textarea[data-field="urls"]')
+    for (var j = 0; j < areas.length; j++) {
+      var s2 = sourceById(areas[j].getAttribute('data-src'))
+      if (s2) areas[j].value = s2.urls.join('\n')
+    }
+    var nums = document.querySelectorAll('input[data-field="limit"]')
+    for (var k = 0; k < nums.length; k++) {
+      var s3 = sourceById(nums[k].getAttribute('data-src'))
+      if (s3) nums[k].value = s3.limit
+    }
+    var scopes = document.querySelectorAll('select[data-field="scope"]')
+    for (var m = 0; m < scopes.length; m++) {
+      var s4 = sourceById(scopes[m].getAttribute('data-src'))
+      if (s4) {
+        var sc4 = sourceScopeOf(s4)
+        scopes[m].value = sc4
+        scopes[m].className = 'mode-badge ' + (sc4 === 'both' ? 'm-both' : (sc4 === 'fc2' ? 'm-fc2' : 'm-jav'))
+      }
+    }
+  }
+
+  // ---------------- 设置页 ----------------
+  function loadEnv() {
+    $('envChip').textContent = '正在检测环境…'
+    $('envChip').className = 'env'
+    return svc.getEnvStatus().then(function (env) {
+      state.env = env
+      renderEnvChip()
+      if (state.tab === 'settings') renderSettings()
+    }, function (e) {
+      state.env = null
+      $('envChip').textContent = '环境检测失败'
+      $('envChip').className = 'env warn'
+      if (state.tab === 'settings') {
+        $('envList').innerHTML = '<div class="notice">环境检测失败：' + esc((e && (e.reason || e.message)) || '未知原因') + '</div>'
+      }
+    })
+  }
+
+  function envProblems() {
+    var env = state.env
+    var out = { list: [], proxyText: '' }
+    if (!env) return out
+    var es = env.everything || {}
+    if (!es.present) out.list.push('缺少 es.exe')
+    else if (!es.running) out.list.push('Everything 没在运行')
+    if (env.proxy.mode === 'proxy') out.proxyText = '代理 ' + env.proxy.host + ':' + env.proxy.port
+    else if (env.proxy.mode === 'direct') {
+      out.proxyText = '代理未开启'
+      if (PROXY_SOURCES.some(function (id) { var s = sourceById(id); return s && s.enabled })) out.list.push('代理未开启')
+    } else {
+      out.proxyText = '代理设置无法识别'
+      out.list.push('代理设置无法识别')
+    }
+    return out
+  }
+
+  function renderEnvChip() {
+    var chip = $('envChip')
+    if (!state.env) return
+    var p = envProblems()
+    chip.textContent = p.list.length ? p.list.join(' · ') : (p.proxyText + ' · Everything 正常')
+    chip.className = 'env ' + (p.list.length ? 'warn' : 'ok')
+  }
+
+  function kvRow(dt, ddHtml) {
+    return '<div class="kv-row"><dt>' + esc(dt) + '</dt><dd>' + ddHtml + '</dd></div>'
+  }
+
+  function renderSettings() {
+    renderPrefs()
+    var env = state.env
+    if (!env) { $('envList').innerHTML = '<div class="empty">正在检测环境…</div>'; return }
+    var html = '<div class="kv">'
+
+    html += kvRow('当前版本', updateRowHtml(env))
+    html += kvRow('系统代理', proxyHtml(env.proxy))
+    var es = env.everything || {}
+    var esHtml
+    if (!es.present) esHtml = '<span class="bad-text">找不到 Everything 命令行工具：' + esc(es.reason || '') + '</span>'
+    else if (!es.running) esHtml = '<span class="warn-text">' + esc(es.reason || 'Everything 没在运行') + '</span>　<span class="chips-hint">启动 Everything 后点「重新检测」</span>'
+    else esHtml = '<span class="ok-text">运行中</span>　<span class="chips-hint">es.exe ' + esc(es.version) + '，已索引 ' + es.videos + ' 个 mp4</span>'
+    html += kvRow('Everything', esHtml)
+
+    var h = env.handlers || {}
+    var rt = env.routes || {}
+    // 每种链接：系统注册的是谁、是不是迅雷
+    var tool = [['磁力链接', 'magnet'], ['ed2k', 'ed2k']].map(function (p) {
+      if (!h[p[1]]) return p[0] + '：<span class="warn-text">系统没有注册处理程序</span>'
+      var mine = rt[p[1]] === 'protocol'
+      return p[0] + '的系统处理程序：<span class="mono ' + (mine ? 'ok-text' : 'warn-text') + '">' + esc(h[p[1]]) + '</span>' + (mine ? '（迅雷）' : '（不是迅雷）')
+    }).join('　')
+    // 「迅雷」按钮对这些链接不交给系统处理程序（处理程序不是迅雷，或者没注册），直接走迅雷 COM 接口
+    var all = [['磁力链接', 'magnet'], ['ed2k 链接', 'ed2k']]
+    var taken = all.filter(function (p) { return rt[p[1]] !== 'protocol' }).map(function (p) { return p[0] })
+    var comState = '<span class="' + (env.thunderCom ? 'ok-text">可用' : 'warn-text">没有注册') + '</span>'
+    html += kvRow('下载工具', tool + '<br>' + (taken.length
+      ? '「迅雷」按钮不把' + (taken.length === all.length ? '这两种链接' : taken.join('、')) + '交给系统处理程序，直接走迅雷 COM 接口：' + comState +
+        (env.thunderCom ? '' : '<span class="chips-hint">——这样点「迅雷」会发送失败，链接不会交给别的程序；可以用「复制」</span>')
+      : '「迅雷」按钮把链接交给系统注册的迅雷；迅雷 COM 接口（备用通道）：' + comState))
+    html += kvRow('保存位置', '用迅雷自己的默认下载目录；想每次手动选，就在迅雷弹出的「新建任务」窗口里改。插件这边指定不了迅雷的保存目录。')
+    // 每个要 Cookie 的来源一行
+    var cookies = env.cookies || {}
+    Object.keys(COOKIE_SOURCES).forEach(function (id) {
+      var src = sourceById(id)
+      if (!src) return
+      var c = cookies[id]
+      html += kvRow(src.name + ' Cookie', c
+        ? '<span class="ok-text">已保存</span>　<span class="chips-hint">' + esc(fmtTime(c.savedAt)) + '　' + esc(env.secretsPath) + '</span>'
+        : '<span class="warn-text">还没有设置</span>　到「来源」页签粘贴')
+    })
+    html += kvRow('运行环境', esc(env.runtime || 'Tauri 2') + '　<span class="chips-hint">配置与 Cookie 均存在本地数据文件夹</span>')
+    html += '</div>'
+
+    var recent = (state.cfg && state.cfg.recent) || []
+    var markCount = Object.keys(state.marks || {}).length
+    html += '<div class="actions">' +
+      '<button class="btn" data-act="refresh-env">重新检测</button>' +
+      '<button class="btn" data-act="clear-recent">清空最近查询（' + recent.length + ' 条）</button>' +
+      '<button class="btn" data-act="clear-marks">清空发送记录（' + markCount + ' 条）</button>' +
+      '<span class="gap"></span>' +
+      '<button class="btn" data-act="open-data-dir">打开数据文件夹</button>' +
+      '<button class="btn" data-act="quit-app">彻底退出</button>' +
+      '</div>'
+
+    $('envList').innerHTML = html
+    $('helpText').innerHTML =
+      '<div class="sec-title">怎么用</div>' +
+      '<ol>' +
+      '<li>输入番号回车。番号按你输入的原样去搜，不会自动改大小写或补横线。</li>' +
+      '<li>结果按来源分组，哪个来源先回来先显示；某个来源失败只在它那一组写原因。</li>' +
+      '<li>每个来源先显示一批（「来源」页签里的「每次展示」，默认 5 条）。在那一组的列表里往下滚动，就接着加载下一批；滚不动了就是全部加载完了。</li>' +
+      '<li>点「迅雷」后，到迅雷的「新建任务」窗口里确认任务和保存位置。</li>' +
+      '<li>「本地已有」靠 Everything 查的：仅匹配真实视频文件（mp4/mkv/avi 等）且体积不低于上方设置的最小体积（默认 50 MB），自动过滤元数据和小片段。Everything 没开时这一行会提示失败。</li>' +
+      '</ol>' +
+      '<div class="sec-title">JavBus 连不上时</div>' +
+      '先看上面的系统代理一项：要开着代理软件的「系统代理」（只支持手动填地址的那种，PAC 自动配置脚本不支持）。' +
+      '提示 Cookie 失效，就重新到「来源」页签粘一次。' +
+      '<div class="sec-title">ltxlib 连不上时</div>' +
+      '它同样要开着系统代理。它带 Cloudflare 人机验证，这一步插件不替你做：在浏览器里打开站点、过了验证，再到「来源」页签把 Cookie 粘一次（只留下 ltx_pass 这一项）。' +
+      '提示「人机验证已失效」，就在浏览器里重新过一次验证、再粘一次。' +
+      '它只认带横线的完整番号（例如 ABC-123），不带横线的会提示没有这个番号；它的链接多是 ed2k，「迅雷」按钮一样能发。'
+  }
+
+  function proxyHtml(p) {
+    if (!p) return '<span class="chips-hint">还没有检测</span>'
+    if (p.mode === 'proxy') return '<span class="ok-text">跟随系统代理</span>　<span class="mono">' + esc(p.host) + ':' + esc(p.port) + '</span>'
+    if (p.mode === 'direct') {
+      return '<span class="' + (p.pac ? 'warn-text">系统用的是 PAC 自动配置脚本，插件不支持，按直连处理' : 'warn-text">没有开启（直连）') + '</span>' +
+        '　<span class="chips-hint">JavBus、ltxlib、JavDB、MissAV 需要开代理才能访问</span>'
+    }
+    return '<span class="bad-text">' + esc(p.reason || '无法识别') + '</span>'
+  }
+
+  // ---------------- 在线检查更新与一键热更新 ----------------
+  function renderUpdateChip() {
+    var el = $('updateChip')
+    if (!el) return
+    var u = state.update
+    if (u.installing && u.progress) {
+      el.style.display = ''
+      el.textContent = '更新中 ' + (u.progress.percent || 0) + '%'
+    } else if (u.info && u.info.ok && u.info.hasUpdate) {
+      el.style.display = ''
+      el.textContent = '↑ 新版 v' + u.info.latestVersion
+    } else {
+      el.style.display = 'none'
+    }
+  }
+
+  function fmtMb(bytes) {
+    if (!bytes) return ''
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB'
+  }
+
+  function updateRowHtml(env) {
+    var u = state.update
+    var cur = (u.info && u.info.currentVersion) || (env && env.version) || ''
+    var verTag = cur ? ('<span class="mono">v' + esc(cur) + '</span>　') : ''
+    var statusHtml = ''
+    if (u.checking) {
+      statusHtml = '<span class="st running">正在检查 GitHub 最新版本…</span>'
+    } else if (u.error) {
+      statusHtml = '<span class="bad-text">' + esc(u.error) + '</span>'
+    } else if (u.info && u.info.ok) {
+      if (u.info.hasUpdate) {
+        statusHtml = '<span class="ok-text">发现新版本 v' + esc(u.info.latestVersion) + '</span>'
+      } else {
+        statusHtml = '<span class="ok-text">已是最新版本</span>'
+      }
+    } else {
+      statusHtml = '<span class="chips-hint">启动时会自动静默检测 GitHub Releases</span>'
+    }
+    var checkBtn = '<button type="button" class="mini" data-act="check-update" style="margin-left:8px"' +
+      ((u.checking || u.installing) ? ' disabled' : '') + '>' + (u.checking ? '检查中…' : '检查更新') + '</button>'
+    var box = ''
+    if (u.info && u.info.ok && u.info.hasUpdate) {
+      var info = u.info
+      var sizeText = info.assetSize ? ('（' + fmtMb(info.assetSize) + '）') : ''
+      var canInstall = !!info.downloadUrl
+      var progHtml = ''
+      if (u.installing || u.progress) {
+        var pg = u.progress || { percent: 0, message: '准备下载…', downloaded: 0, total: 0 }
+        var bytesInfo = pg.total > 0 ? (' · ' + fmtMb(pg.downloaded) + ' / ' + fmtMb(pg.total)) : ''
+        progHtml = '<div class="upd-prog">' +
+          '<div class="chips-hint">' + esc(pg.message || '') + (pg.percent ? (' ' + pg.percent + '%') : '') + bytesInfo + '</div>' +
+          '<div class="upd-bar"><div class="upd-fill" style="width:' + (pg.percent || 0) + '%"></div></div>' +
+          '</div>'
+      }
+      box = '<div class="upd-box">' +
+        '<div class="upd-head">' +
+          '<span class="upd-title">' + esc(info.releaseName || ('v' + info.latestVersion)) + '</span>' +
+          (canInstall
+            ? '<button type="button" class="mini primary" data-act="install-update"' + (u.installing ? ' disabled' : '') + '>' +
+              (u.installing ? '正在更新…' : ('立即下载并更新' + sizeText)) + '</button>'
+            : '<span class="warn-text">该版本没有便携版 ZIP 附件，请前往 GitHub 下载</span>') +
+          (info.htmlUrl ? '<button type="button" class="mini" data-act="open-release-url">GitHub 页面</button>' : '') +
+        '</div>' +
+        (info.notes ? '<div class="upd-notes">' + esc(info.notes) + '</div>' : '') +
+        progHtml +
+        '</div>'
+    }
+    return verTag + statusHtml + checkBtn + box
+  }
+
+  function onUpdateProgress(p) {
+    state.update.progress = p
+    renderUpdateChip()
+    if (state.tab === 'settings') renderSettings()
+  }
+
+  function checkAppUpdate(silent) {
+    if (state.update.checking || state.update.installing) return
+    state.update.checking = true
+    state.update.error = ''
+    if (!silent && state.tab === 'settings') renderSettings()
+    svc.checkUpdate().then(function (res) {
+      state.update.checking = false
+      if (res && res.ok) {
+        state.update.info = res
+        state.update.error = ''
+        renderUpdateChip()
+        if (state.tab === 'settings') renderSettings()
+        if (!silent) {
+          toast(res.hasUpdate ? ('发现新版本 v' + res.latestVersion + '，可一键下载更新') : ('当前 v' + res.currentVersion + ' 已是最新版本'))
+        }
+      } else {
+        var msg = (res && res.reason) || '检查更新失败'
+        if (!silent) {
+          state.update.error = msg
+          if (state.tab === 'settings') renderSettings()
+          toast(msg)
+        }
+      }
+    }, function (e) {
+      state.update.checking = false
+      if (!silent) {
+        state.update.error = String(e || '检查更新失败')
+        if (state.tab === 'settings') renderSettings()
+        toast(state.update.error)
+      }
+    })
+  }
+
+  function startInstallUpdate() {
+    var u = state.update
+    if (u.installing || !u.info || !u.info.downloadUrl) return
+    u.installing = true
+    u.error = ''
+    u.progress = { stage: 'downloading', downloaded: 0, total: u.info.assetSize || 0, percent: 0, message: '正在连接 GitHub 下载更新包…' }
+    renderUpdateChip()
+    if (state.tab === 'settings') renderSettings()
+    svc.installUpdate(u.info.downloadUrl, u.info.digest || '').then(function (r) {
+      if (r && r.ok) {
+        toast('更新完成，正在重启新版本…')
+      } else {
+        u.installing = false
+        u.progress = null
+        u.error = (r && r.reason) || '在线更新失败'
+        renderUpdateChip()
+        if (state.tab === 'settings') renderSettings()
+        toast(u.error)
+      }
+    }, function (e) {
+      u.installing = false
+      u.progress = null
+      u.error = String(e || '在线更新失败')
+      renderUpdateChip()
+      if (state.tab === 'settings') renderSettings()
+      toast(u.error)
+    })
+  }
+
+  // ---------------- 快捷唤醒、托盘与剪贴板自动识别 ----------------
+  var CLIP_IGNORE_RE = /^(?:UTF-\d+|ISO-\d+|SHA-\d+|AES-\d+|MD-\d+|WIN-\d+|X86-\d+|ARM-\d+|BASE-\d+|HTTP-\d+|TLS-\d+|IPV-\d+|MP4-\d+)$/i
+  var CLIP_FC2_RE = /(?:^|[^A-Za-z0-9])fc2?(?:[\s._-]*ppv)?[\s._-]*(\d{5,8})(?![0-9])/gi
+  var CLIP_JAV_RE = /(?:^|[^A-Za-z0-9])(\d{0,3}[A-Za-z]{2,8}-\d{2,6})(?![0-9])/gi
+
+  function extractClipboardCodes(text) {
+    var raw = String(text || '').trim()
+    if (!raw || raw.length > 1500) return { codes: [], mode: null }
+    if (raw.split(/\r?\n/).length > 60) return { codes: [], mode: null }
+    if (/magnet:\?xt=urn:btih:|ed2k:\/\/|^https?:\/\//i.test(raw)) return { codes: [], mode: null }
+
+    var fc2Out = []
+    CLIP_FC2_RE.lastIndex = 0
+    var m
+    while ((m = CLIP_FC2_RE.exec(raw))) {
+      var norm = 'FC2-PPV-' + m[1]
+      if (fc2Out.indexOf(norm) < 0) fc2Out.push(norm)
+      if (fc2Out.length >= QUEUE_MAX) break
+    }
+
+    var javOut = []
+    CLIP_JAV_RE.lastIndex = 0
+    while ((m = CLIP_JAV_RE.exec(raw))) {
+      var c = m[1]
+      if (CLIP_IGNORE_RE.test(c) || /^fc2?-\d{5,}$/i.test(c)) continue
+      if (javOut.indexOf(c) < 0) javOut.push(c)
+      if (javOut.length >= QUEUE_MAX) break
+    }
+
+    if (fc2Out.length > 0 && javOut.length === 0) return { codes: fc2Out, mode: 'fc2' }
+    if (javOut.length > 0) return { codes: javOut, mode: 'jav' }
+    return { codes: [], mode: null }
+  }
+
+  function handleClipboardText(text, source) {
+    if (!state.cfg || !state.cfg.autoClipboard) return false
+    if (state.recordingHotkey) return false
+    var raw = String(text || '').trim()
+    if (!raw || raw === state.lastClipboard) return false
+    state.lastClipboard = raw
+    var res = extractClipboardCodes(raw)
+    var codes = res.codes
+    if (!codes.length) return false
+    var joined = codes.join(',')
+    if (state.run && $('code').value.trim() === joined) return false
+    if (state.tab !== 'search') showTab('search')
+    if (res.mode && res.mode !== currentMode()) {
+      setSearchMode(res.mode, { silent: true })
+    }
+    $('code').value = joined
+    startSearch()
+    var modeHint = res.mode === 'fc2' ? '（FC2 模式）' : ''
+    toast(codes.length > MAX_CODES
+      ? ('已从剪贴板识别 ' + codes.length + ' 个番号' + modeHint + '，已自动排入批量队列（每批 ' + MAX_CODES + ' 个）')
+      : ('已从剪贴板识别番号' + modeHint + '：' + codes.join('、')))
+    return true
+  }
+
+  function onAppWakeup(payload) {
+    var clip = payload && payload.clipboard
+    var matched = clip ? handleClipboardText(clip, payload.source) : false
+    if (!matched && state.tab === 'search' && !state.recordingHotkey) {
+      $('code').focus()
+      $('code').select()
+    }
+  }
+
+  function syncCloseButtonTip() {
+    var b = $('btnWinClose')
+    if (!b || !state.cfg) return
+    b.title = state.cfg.closeToTray ? '隐藏到托盘（右键托盘图标可彻底退出）' : '关闭'
+  }
+
+  function formatHotkeyDisplay(hk) {
+    if (!hk) return '未设置（点击录制）'
+    return hk.split('+').join(' + ')
+  }
+
+  function renderPrefs() {
+    var el = $('prefCard')
+    if (!el || !state.cfg) return
+    var cfg = state.cfg
+    var st = state.hotkeyStatus || { hotkey: cfg.hotkey || '', active: false, error: '' }
+    var curHk = cfg.hotkey || ''
+    var badgeHtml = ''
+    if (state.recordingHotkey) {
+      badgeHtml = '<span class="hk-badge mute">等待按键…</span>'
+    } else if (!curHk) {
+      badgeHtml = '<span class="hk-badge mute">已停用</span>'
+    } else if (st.active) {
+      badgeHtml = '<span class="hk-badge ok">已生效</span>'
+    } else {
+      badgeHtml = '<span class="hk-badge bad">未生效</span>'
+    }
+    var errText = state.hotkeyError || (!st.active && curHk ? st.error : '')
+    var boxCls = 'hk-box' + (state.recordingHotkey ? ' recording' : (!curHk ? ' empty' : ''))
+    var boxText = state.recordingHotkey ? '请按下组合键…（Esc 取消）' : formatHotkeyDisplay(curHk)
+
+    var html = '<div class="kv">' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<div class="pref-title">全局唤醒快捷键</div>' +
+          '<div class="pref-desc">任意界面按下即可唤醒或隐藏窗口（类似 Spotlight）。点击右侧按键框后直接按下新组合键即可修改。</div>' +
+          (errText ? '<div class="hk-err">' + esc(errText) + '</div>' : '') +
+        '</div>' +
+        '<div class="pref-ctrl">' +
+          badgeHtml +
+          '<button type="button" class="' + boxCls + '" id="hotkeyRec" data-act="record-hotkey">' + esc(boxText) + '</button>' +
+          '<button type="button" class="mini" data-act="reset-hotkey" title="恢复默认快捷键 Alt+D">默认</button>' +
+          '<button type="button" class="mini" data-act="disable-hotkey"' + (!curHk ? ' disabled' : '') + '>停用</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<div class="pref-title">关闭窗口时最小化到托盘常驻</div>' +
+          '<div class="pref-desc">点击左上角红色关闭按钮时隐藏到右下角系统托盘，不退出后台；右键托盘图标可彻底退出。</div>' +
+        '</div>' +
+        '<span class="switch"><input type="checkbox" data-pref="closeToTray"' + (cfg.closeToTray ? ' checked' : '') + '>' +
+        '<span class="track"></span><span class="knob"></span></span>' +
+      '</div>' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<div class="pref-title">唤醒时自动识别剪贴板番号</div>' +
+          '<div class="pref-desc">通过快捷键、托盘或切回窗口时，若剪贴板包含番号（如 EBWH-084-雨宫响），自动精简填入并开始查询；已复制的磁力/ed2k 链接会自动忽略。</div>' +
+        '</div>' +
+        '<span class="switch"><input type="checkbox" data-pref="autoClipboard"' + (cfg.autoClipboard ? ' checked' : '') + '>' +
+        '<span class="track"></span><span class="knob"></span></span>' +
+      '</div>' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<div class="pref-title">本地重复视频最小体积</div>' +
+          '<div class="pref-desc">查「本地已有」时，仅保留真实视频文件（mp4/mkv/avi 等）且不小于该大小的文件，自动过滤备份元数据、预告片或残缺小文件（设 0 表示不限体积）。</div>' +
+        '</div>' +
+        '<div class="pref-ctrl">' +
+          '<input type="number" class="pref-num" data-pref="localMinMb" min="0" max="102400" step="10" value="' + esc(cfg.localMinMb != null ? cfg.localMinMb : 50) + '">' +
+          '<span class="pref-unit">MB</span>' +
+        '</div>' +
+      '</div>' +
+    '</div>'
+    el.innerHTML = html
+    syncCloseButtonTip()
+  }
+
+  function eventToHotkeySpec(e) {
+    var key = e.key
+    if (key === 'Control' || key === 'Alt' || key === 'Shift' || key === 'Meta') return null
+    var mods = []
+    if (e.ctrlKey) mods.push('Ctrl')
+    if (e.altKey) mods.push('Alt')
+    if (e.shiftKey) mods.push('Shift')
+    if (e.metaKey) mods.push('Win')
+
+    var token = ''
+    var code = e.code || ''
+    if (/^Key([A-Z])$/.test(code)) token = code.slice(3)
+    else if (/^Digit([0-9])$/.test(code)) token = code.slice(5)
+    else if (/^F([1-9]|1[0-2])$/.test(code)) token = code
+    else {
+      var map = {
+        Space: 'Space', Tab: 'Tab', Enter: 'Enter', Backspace: 'Backspace',
+        Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End',
+        PageUp: 'PageUp', PageDown: 'PageDown',
+        ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
+        Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']',
+        Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/'
+      }
+      token = map[code] || ''
+    }
+    if (!token) return { error: '暂不支持这个按键，请使用字母、数字或 F1–F12' }
+    var isFn = /^F([1-9]|1[0-2])$/.test(token)
+    if (!mods.length && !isFn) {
+      return { error: '普通按键需要搭配 Ctrl / Alt / Shift / Win（F1–F12 可单键使用）' }
+    }
+    return { spec: mods.concat([token]).join('+') }
+  }
+
+  function onHotkeyKeydown(e) {
+    if (!state.recordingHotkey) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+      cancelHotkeyRecording()
+      return
+    }
+    var parsed = eventToHotkeySpec(e)
+    if (!parsed) return
+    if (parsed.error) {
+      state.hotkeyError = parsed.error
+      renderPrefs()
+      return
+    }
+    stopHotkeyRecorderOnly()
+    applyHotkeySpec(parsed.spec)
+  }
+
+  function stopHotkeyRecorderOnly() {
+    state.recordingHotkey = false
+    window.removeEventListener('keydown', onHotkeyKeydown, true)
+  }
+
+  function startHotkeyRecording() {
+    if (state.recordingHotkey) { cancelHotkeyRecording(); return }
+    state.recordingHotkey = true
+    state.hotkeyError = ''
+    svc.suspendHotkey().catch(function () {})
+    window.addEventListener('keydown', onHotkeyKeydown, true)
+    renderPrefs()
+  }
+
+  function cancelHotkeyRecording() {
+    if (!state.recordingHotkey) return
+    stopHotkeyRecorderOnly()
+    state.hotkeyError = ''
+    svc.resumeHotkey().then(function (st) {
+      if (st) state.hotkeyStatus = st
+      renderPrefs()
+    }, function () { renderPrefs() })
+  }
+
+  function applyHotkeySpec(spec) {
+    state.hotkeyError = ''
+    svc.setHotkey(spec).then(function (res) {
+      if (res && res.ok) {
+        if (res.config) state.cfg = res.config
+        state.hotkeyStatus = res.status
+        renderPrefs()
+        toast(spec ? ('全局唤醒快捷键已设为 ' + formatHotkeyDisplay(res.status.hotkey)) : '已停用全局唤醒快捷键')
+      } else {
+        state.hotkeyError = (res && res.status && res.status.error) || '设置快捷键失败'
+        svc.getHotkeyStatus().then(function (st) {
+          if (st) state.hotkeyStatus = st
+          renderPrefs()
+        }, function () { renderPrefs() })
+        toast(state.hotkeyError)
+      }
+    }, function (e) {
+      state.hotkeyError = String(e || '设置快捷键失败')
+      renderPrefs()
+      toast(state.hotkeyError)
+    })
+  }
+
+  // ---------------- 统一的点击处理 ----------------
+  document.querySelector('main').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act]')
+    if (!t) return
+    var act = t.getAttribute('data-act')
+    var srcId = t.getAttribute('data-src')
+    var code = t.getAttribute('data-code')
+
+    if (act === 'send') doSend(code, srcId, parseInt(t.getAttribute('data-idx'), 10), t)
+    else if (act === 'open-web') doOpenWeb(code, srcId, parseInt(t.getAttribute('data-idx'), 10))
+    else if (act === 'copy') doCopy(code, srcId, parseInt(t.getAttribute('data-idx'), 10))
+    else if (act === 'set-mode') setSearchMode(t.getAttribute('data-mode'))
+    else if (act === 'toggle-pick') togglePick(code, srcId, parseInt(t.getAttribute('data-idx'), 10))
+    else if (act === 'toggle-filter') toggleFilter(t.getAttribute('data-filter'))
+    else if (act === 'del-custom-filter') { e.stopPropagation(); deleteCustomFilter(t.getAttribute('data-fid')) }
+    else if (act === 'toggle-custom-filter') toggleCustomFilter(t.getAttribute('data-fid'))
+    else if (act === 'toggle-cf-pop') { e.stopPropagation(); if (state.cfOpen) closeCfPop(); else openCfPop() }
+    else if (act === 'cf-mode') { state.cfMode = t.getAttribute('data-mode') || 'include'; renderCfPop() }
+    else if (act === 'cf-submit') submitCfPop()
+    else if (act === 'cf-close') closeCfPop()
+    else if (act === 'cf-template') applyCfTemplate(parseInt(t.getAttribute('data-idx'), 10))
+    else if (act === 'clear-filters') clearAllFilters()
+    else if (act === 'toggle-skip-local') toggleSkipLocal()
+    else if (act === 'set-view') setViewMode(t.getAttribute('data-view'))
+    else if (act === 'smart-pick') smartPick()
+    else if (act === 'force-search') forceSearchCode(code)
+    else if (act === 'queue-next') queueStep(1)
+    else if (act === 'queue-prev') queueStep(-1)
+    else if (act === 'queue-filter-local') queueFilterLocal()
+    else if (act === 'queue-clear') queueClear()
+    else if (act === 'open-auth') openAuthWindow(srcId)
+    else if (act === 'capture-auth') captureAuthCookie(srcId)
+    else if (act === 'close-auth') {
+      svc.closeAuthWindow(srcId).catch(function () {})
+      delete state.authOpen[srcId]
+      renderAuthBars()
+    } else if (act === 'test-source') runTestSource(srcId)
+    else if (act === 'test-all-sources') runTestAllSources()
+    else if (act === 'delete-source') deleteSource(srcId)
+    else if (act === 'restore-sources') restoreDefaultSources()
+    else if (act === 'check-marks-local') checkMarksLocalAll()
+    else if (act === 'hist-filter') { state.histFilter = t.getAttribute('data-hf') || 'all'; renderHistoryPane() }
+    else if (act === 'recheck-missing-all') recheckMissingCodes()
+    else if (act === 'pick-code' || act === 'pick-recent') {
+      var picked = t.getAttribute('data-code') || ''
+      if (act === 'pick-code' && state.run && state.run.codes.length > 1) {
+        var colEl = t.closest('.gcol')
+        var fromCode = colEl ? colEl.getAttribute('data-code') : ''
+        var nextCodes = []
+        state.run.codes.forEach(function (c) {
+          var v = c === fromCode ? picked : c
+          if (v && nextCodes.indexOf(v) < 0) nextCodes.push(v)
+        })
+        $('code').value = nextCodes.join(' ')
+      } else {
+        $('code').value = picked
+      }
+      if (state.tab !== 'search') showTab('search')
+      closeHist()
+      startSearch()
+    } else if (act === 'toggle-local') {
+      var l0 = singleLocal()
+      if (l0) { l0.expanded = !l0.expanded; renderLocal() }
+    } else if (act === 'toggle-col-local') {
+      var lc = state.run && state.run.local[code]
+      if (lc) { lc.expanded = !lc.expanded; renderResults() }
+    } else if (act === 'open-col-dir') {
+      var lc1 = state.run && state.run.local[code]
+      var fc0 = lc1 && lc1.files && lc1.files[0]
+      if (fc0) openPath(fc0.dir)
+    } else if (act === 'open-dir') {
+      var l1 = singleLocal()
+      var f0 = l1 && l1.files && l1.files[0]
+      if (f0) openPath(f0.dir)
+    } else if (act === 'open-file') openPath(t.getAttribute('data-path'))
+    else if (act === 'show-folder') {
+      var r = svc.revealInFolder(t.getAttribute('data-path'))
+      if (r && r.then) r.then(function (x) { if (x && !x.ok) toast(x.reason || '定位失败') })
+    } else if (act === 'toggle-group') {
+      if (t.parentNode.getAttribute('data-no-collapse') !== '1') toggleGroup(t.parentNode.getAttribute('data-code'), t.parentNode.getAttribute('data-src'))
+    } else if (act === 'load-more') {
+      loadMore(code, srcId)
+    } else if (act === 'toggle-source') {
+      var s = sourceById(srcId)
+      if (s) setSourceEnabled(srcId, !s.enabled)
+    } else if (act === 'goto-cookie') {
+      showTab('sources')
+      // 认来源：滚到那个来源的粘贴框
+      var ta = $('cookieText-' + (srcId || 'javbus'))
+      var box = ta && ta.parentNode.parentNode
+      if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center' })
+      if (ta) ta.focus()
+    } else if (act === 'clear-recent') {
+      if (state.cfg.recent.length && !window.confirm('清空最近查询记录？')) return
+      svc.clearRecent().then(function () { return svc.getConfig() }).then(function (cfg) {
+        if (cfg) state.cfg = cfg
+        renderHist()
+        if (state.tab === 'settings') renderSettings()
+        toast('已清空最近查询')
+      })
+    } else if (act === 'clear-marks') {
+      var mc = Object.keys(state.marks || {}).length
+      if (mc && !window.confirm('清空全部 ' + mc + ' 条「已发送 / 已复制」持久化记录？')) return
+      svc.clearMarks().then(function () {
+        state.marks = {}
+        state.histLocal = {}
+        if (state.tab === 'settings') renderSettings()
+        if (state.tab === 'history') renderHistoryPane()
+        if (state.run) renderResults()
+        toast('已清空发送记录')
+      })
+    } else if (act === 'refresh-env') { toast('正在重新检测…'); loadEnv() }
+    else if (act === 'check-update') checkAppUpdate(false)
+    else if (act === 'install-update') startInstallUpdate()
+    else if (act === 'open-release-url') { if (state.update.info && state.update.info.htmlUrl) openPath(state.update.info.htmlUrl) }
+    else if (act === 'open-data-dir') openPath(state.env.dataDir)
+    else if (act === 'quit-app') svc.quitApp()
+    else if (act === 'record-hotkey') { e.stopPropagation(); startHotkeyRecording() }
+    else if (act === 'reset-hotkey') { stopHotkeyRecorderOnly(); applyHotkeySpec('Alt+D') }
+    else if (act === 'disable-hotkey') { stopHotkeyRecorderOnly(); applyHotkeySpec('') }
+  })
+
+  $('prefCard').addEventListener('change', function (e) {
+    var pref = e.target.getAttribute('data-pref')
+    if (!pref || !state.cfg) return
+    if (pref === 'localMinMb') {
+      var n = parseInt(e.target.value, 10)
+      if (isNaN(n) || n < 0) n = 0
+      if (n > 102400) n = 102400
+      e.target.value = String(n)
+      state.cfg.localMinMb = n
+    } else {
+      state.cfg[pref] = !!e.target.checked
+    }
+    svc.saveConfig(state.cfg).then(function (r) {
+      if (!r || !r.ok) { toast((r && r.reason) || '保存失败'); return }
+      state.cfg = r.config
+      syncCloseButtonTip()
+      if (pref === 'closeToTray') {
+        toast(state.cfg.closeToTray ? '已开启：点关闭按钮将最小化到右下角托盘' : '已关闭：点关闭按钮将直接退出程序')
+      } else if (pref === 'autoClipboard') {
+        toast(state.cfg.autoClipboard ? '已开启：唤醒窗口时自动识别剪贴板番号' : '已关闭剪贴板自动识别')
+      } else if (pref === 'localMinMb') {
+        toast(state.cfg.localMinMb > 0 ? ('已保存：本地重复视频最小体积设为 ' + state.cfg.localMinMb + ' MB') : '已保存：本地重复视频体积不限')
+        if (state.run && state.run.codes && state.run.codes.length) {
+          var run = state.run
+          run.codes.forEach(function (c) {
+            delete run.local[c]
+            checkLocal(c, run)
+          })
+        }
+      }
+    })
+  })
+
+  $('batchBar').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act]')
+    if (!t) return
+    var act = t.getAttribute('data-act')
+    if (act === 'batch-send') doBatchSend()
+    else if (act === 'batch-copy') doBatchCopy()
+    else if (act === 'batch-clear') clearSelection()
+  })
+
+  function openPath(p) {
+    if (!p) return
+    var r = svc.openPath(p)
+    if (r && r.then) r.then(function (x) { if (!x || !x.ok) toast((x && x.reason) || '打开失败') })
+  }
+
+  /** 收起 / 展开一个组。原地改 class、不重建节点；状态记在 run 里，结果一批批更新重新渲染时才不会把折叠冲掉 */
+  function toggleGroup(code, id) {
+    var run = state.run
+    var g = run && run.sources[code] && run.sources[code][id]
+    var node = run && run.dom && run.dom[gKey(code, id)]
+    if (!g || !node) return
+    g.top = listTop(run, code, id)
+    g.collapsed = !g.collapsed
+    node.classList.toggle('collapsed', g.collapsed)
+    if (!g.collapsed) {
+      // 收起期间滚动位置会丢（元素不布局），展开时放回去
+      var b = node.querySelector('.group-body')
+      if (b) b.scrollTop = g.top || 0
+      fitList(run, code, id)
+    }
+    g.html = renderGroup(code, id)
+  }
+
+  // 列表框滚到底就加载下一批。scroll 事件不冒泡，所以开着捕获监听
+  $('results').addEventListener('scroll', function (e) {
+    var b = e.target
+    if (!b.classList || !b.classList.contains('group-body')) return
+    if (b.scrollTop + b.clientHeight < b.scrollHeight - 4) return
+    var grp = b.parentNode
+    var code = grp.getAttribute('data-code')
+    var id = grp.getAttribute('data-src')
+    if (id) loadMore(code, id)
+  }, true)
+
+  // ---------------- 输入框 ----------------
+  $('btnSearch').addEventListener('click', function () {
+    if (state.run && !state.run.finished) stopSearch()
+    else startSearch()
+  })
+
+  $('btnReset').addEventListener('click', function () {
+    // 没有什么可清的就不打扰，只把光标放回输入框
+    if (state.run || $('code').value.trim()) resetSearch()
+    else $('code').focus()
+  })
+
+  $('code').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); startSearch() }
+    else if (e.key === 'Escape') { if (state.histOpen) closeHist() }
+  })
+
+  // 粘贴多行或带多余后缀的番号（如 EBWH-084-雨宫响）时，自动精简并用逗号隔开
+  $('code').addEventListener('paste', function (e) {
+    var cd = e.clipboardData || window.clipboardData
+    if (!cd) return
+    var clip = cd.getData('text')
+    if (!clip) return
+    var parsed = parseCodeInput(clip)
+    if (parsed.suggestedMode && parsed.suggestedMode !== currentMode()) {
+      setSearchMode(parsed.suggestedMode, { silent: true })
+      toast(parsed.suggestedMode === 'fc2'
+        ? '检测到 FC2 番号，已自动切换到 FC2 模式'
+        : '检测到传统 JAV 番号，已自动切换到 JAV 模式')
+    }
+    if (!parsed.changed || !parsed.codes.length) return
+    e.preventDefault()
+    var input = $('code')
+    var s = input.selectionStart == null ? input.value.length : input.selectionStart
+    var end = input.selectionEnd == null ? input.value.length : input.selectionEnd
+    var before = input.value.slice(0, s)
+    var after = input.value.slice(end)
+    var mid = parsed.codes.join(',')
+    var merged = (before ? before + (/[,\s，、;；]$/.test(before) ? '' : ',') : '') + mid + (after ? (/^[,\s，、;；]/.test(after) ? '' : ',') + after : '')
+    var all = parseCodeInput(merged)
+    input.value = all.codes.length ? all.codes.join(',') : merged
+  })
+
+  $('btnHist').addEventListener('click', function (e) { e.stopPropagation(); toggleHist() })
+
+  // 点到别处就收起最近查询 / 自定义筛选浮层 / 退出快捷键录制
+  document.addEventListener('click', function (e) {
+    if (state.histOpen && !e.target.closest('.input-wrap')) closeHist()
+    if (state.cfOpen && !e.target.closest('.filter-wrap')) closeCfPop()
+    if (state.recordingHotkey && !e.target.closest('#hotkeyRec')) cancelHotkeyRecording()
+  })
+
+  // 窗口内快捷键：Ctrl+Shift+M 一键切换 JAV / FC2 查询模式
+  window.addEventListener('keydown', function (e) {
+    if (state.recordingHotkey) return
+    if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && (e.code === 'KeyM' || String(e.key || '').toLowerCase() === 'm')) {
+      e.preventDefault()
+      setSearchMode(currentMode() === 'fc2' ? 'jav' : 'fc2')
+    }
+  })
+
+  // 通过任务栏 / Alt+Tab 切回窗口时也检查剪贴板（去重，同一文本只触发一次）
+  window.addEventListener('focus', function () {
+    if (!state.cfg || !state.cfg.autoClipboard || state.recordingHotkey) return
+    setTimeout(function () {
+      svc.readClipboard().then(function (txt) {
+        if (txt) handleClipboardText(txt, 'focus')
+      }).catch(function () {})
+    }, 60)
+  })
+
+  $('cfPop').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); submitCfPop() }
+    else if (e.key === 'Escape') { e.preventDefault(); closeCfPop() }
+  })
+
+  // ---------------- 页签 / 来源页的表单 ----------------
+  var tabEls = document.querySelectorAll('.tab')
+  for (var ti = 0; ti < tabEls.length; ti++) {
+    tabEls[ti].addEventListener('click', function () { showTab(this.getAttribute('data-tab')) })
+    tabEls[ti].addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      var list = Array.prototype.slice.call(tabEls)
+      var idx = list.indexOf(this)
+      var next = list[(idx + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length]
+      if (next) { next.focus(); showTab(next.getAttribute('data-tab')) }
+    })
+  }
+  $('envChip').addEventListener('click', function () { showTab('settings') })
+  $('updateChip').addEventListener('click', function () { showTab('settings') })
+
+  $('sourceCards').addEventListener('change', function (e) {
+    var el = e.target
+    var field = el.getAttribute('data-field')
+    if (!field) return
+    saveSourceField(el.getAttribute('data-src'), field, field === 'enabled' ? el.checked : el.value)
+  })
+
+  // 粘贴框里一有内容就预览会保存什么（粘贴进来的完整 Cookie 不写进配置，只用来预览和保存）
+  $('sourceCards').addEventListener('input', function (e) {
+    var id = e.target.getAttribute('data-cookie')
+    if (id) renderCookiePreview(id)
+  })
+
+  $('sourceCards').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act]')
+    if (!t) return
+    var act = t.getAttribute('data-act')
+    var id = t.getAttribute('data-src')
+    if (act === 'open-auth' || act === 'capture-auth' || act === 'close-auth' || act === 'test-source' || act === 'delete-source') return
+    if (act === 'save-cookie') {
+      var ta = $('cookieText-' + id)
+      svc.saveCookie(id, ta.value).then(function (r) {
+        if (r && r.ok) {
+          // 粘贴进来的完整 Cookie 不留在输入框里
+          ta.value = ''
+          renderCookiePreview(id)
+          renderCookieStatus()
+          loadEnv()
+          toast('Cookie 已保存' + (r.dropped ? '（丢弃了 ' + r.dropped + ' ' + COOKIE_SOURCES[id].dropped + '）' : ''))
+        } else {
+          var pv = $('cookiePreview-' + id)
+          pv.className = 'cookie-preview bad'
+          pv.textContent = (r && r.reason) || '保存失败'
+        }
+      })
+    } else if (act === 'clear-cookie') {
+      var src = sourceById(id)
+      if (!window.confirm('清除已保存的 ' + (src ? src.name : id) + ' Cookie？')) return
+      svc.clearCookie(id).then(function (r2) {
+        if (r2 && r2.ok) { renderCookieStatus(); loadEnv(); toast('已清除') } else toast((r2 && r2.reason) || '清除失败')
+      })
+    }
+  })
+
+  // macOS 风格无边框窗口控制 + 浅色/深色外观切换
+  ;(function setupMacChrome() {
+    var winApi = tauri.window && tauri.window.getCurrentWindow ? tauri.window.getCurrentWindow() : null
+    if (winApi) {
+      $('btnWinClose').addEventListener('click', function () { winApi.close() })
+      $('btnWinMin').addEventListener('click', function () { winApi.minimize() })
+      $('btnWinMax').addEventListener('click', function () { winApi.toggleMaximize() })
+      $('titlebar').addEventListener('mousedown', function (e) {
+        if (e.button !== 0 || e.target.closest('button, input, select, textarea, a')) return
+        if (e.detail === 2) winApi.toggleMaximize()
+        else winApi.startDragging()
+      })
+    }
+    function applyTheme(theme) {
+      var dark = theme === 'dark'
+      if (dark) document.documentElement.setAttribute('data-theme', 'dark')
+      else document.documentElement.removeAttribute('data-theme')
+      $('btnTheme').textContent = dark ? '☀' : '☾'
+      $('btnTheme').title = dark ? '切换到浅色外观' : '切换到深色外观'
+      try { localStorage.setItem('videodl_theme', dark ? 'dark' : 'light') } catch (e) {}
+    }
+    var savedTheme = 'light'
+    try { savedTheme = localStorage.getItem('videodl_theme') || 'light' } catch (e) {}
+    applyTheme(savedTheme)
+    $('btnTheme').addEventListener('click', function () {
+      var isDark = document.documentElement.getAttribute('data-theme') === 'dark'
+      applyTheme(isDark ? 'light' : 'dark')
+    })
+  })()
+
+  // ---------------- 初始化 ----------------
+  function init() {
+    Promise.all([
+      svc.getConfig(),
+      svc.getMarks().catch(function () { return {} }),
+      svc.getHotkeyStatus().catch(function () { return null }),
+      svc.readClipboard().catch(function () { return '' })
+    ]).then(function (res) {
+      if (res[0]) state.cfg = res[0]
+      state.marks = res[1] || {}
+      state.hotkeyStatus = res[2] || null
+      // 启动时先记录当前剪贴板内容，避免把很久之前复制的旧文本误当成新拷贝
+      state.lastClipboard = String(res[3] || '').trim()
+      syncCloseButtonTip()
+      renderModeSwitch()
+      renderChips()
+      renderFilterBar()
+      renderSources()
+      renderCookieStatus()
+      renderResults()
+      renderBatchBar()
+      renderPrefs()
+      loadEnv()
+      setTimeout(function () { checkAppUpdate(true) }, 2000)
+      if (typeof window !== 'undefined') window.__vidl = state
+      if (state.tab === 'search') $('code').focus()
+    })
+  }
+
+  init()
+})()
+</script>
+</body>
+</html>

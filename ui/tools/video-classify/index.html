@@ -1,0 +1,1722 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>视频分类</title>
+<style>
+  :root {
+    color-scheme: light;
+    --canvas: #f5f5f7;
+    --bg: #ffffff;
+    --bg-soft: #f2f2f7;
+    --bg-hover: rgba(0, 0, 0, 0.032);
+    --bar-bg: rgba(245, 245, 247, 0.88);
+    --seg-bg: rgba(118, 118, 128, 0.12);
+    --seg-active: #ffffff;
+    --head-bg: #f6f7fa;
+    --head-hover: #eef0f5;
+    --border: rgba(0, 0, 0, 0.10);
+    --card-border: rgba(0, 0, 0, 0.08);
+    --divider: rgba(0, 0, 0, 0.06);
+    --text-1: #1d1d1f;
+    --text-2: #515154;
+    --text-3: #86868b;
+    --primary: #007aff;
+    --primary-hover: #0066d6;
+    --focus-ring: rgba(0, 122, 255, 0.24);
+    --green: #1d8348;
+    --green-solid: #34c759;
+    --green-bg: rgba(52, 199, 89, 0.12);
+    --green-bd: rgba(52, 199, 89, 0.32);
+    --blue-bg: rgba(0, 122, 255, 0.11);
+    --blue-bd: rgba(0, 122, 255, 0.26);
+    --amber: #b45309;
+    --amber-bg: rgba(255, 149, 0, 0.12);
+    --amber-bd: rgba(255, 149, 0, 0.30);
+    --red: #d70015;
+    --red-bg: rgba(255, 59, 48, 0.11);
+    --red-bd: rgba(255, 59, 48, 0.30);
+    --purple: #8944ab;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.035);
+    --pop-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+    --scroll-thumb: rgba(0, 0, 0, 0.22);
+    --scroll-track: transparent;
+    --mono: "SF Mono", Consolas, "Cascadia Mono", "Microsoft YaHei", monospace;
+    accent-color: var(--primary);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #1c1c1e;
+    --bg: #2c2c2e;
+    --bg-soft: #242426;
+    --bg-hover: rgba(255, 255, 255, 0.05);
+    --bar-bg: rgba(34, 34, 36, 0.90);
+    --seg-bg: rgba(118, 118, 128, 0.24);
+    --seg-active: #3a3a3c;
+    --head-bg: #323236;
+    --head-hover: #3a3a3f;
+    --border: rgba(255, 255, 255, 0.12);
+    --card-border: rgba(255, 255, 255, 0.09);
+    --divider: rgba(255, 255, 255, 0.07);
+    --text-1: #f5f5f7;
+    --text-2: #aeaeb2;
+    --text-3: #8e8e93;
+    --primary: #0a84ff;
+    --primary-hover: #2492ff;
+    --focus-ring: rgba(10, 132, 255, 0.32);
+    --green: #30d158;
+    --green-solid: #30d158;
+    --green-bg: rgba(48, 209, 88, 0.16);
+    --green-bd: rgba(48, 209, 88, 0.34);
+    --blue-bg: rgba(10, 132, 255, 0.18);
+    --blue-bd: rgba(10, 132, 255, 0.35);
+    --amber: #ff9f0a;
+    --amber-bg: rgba(255, 159, 10, 0.16);
+    --amber-bd: rgba(255, 159, 10, 0.34);
+    --red: #ff453a;
+    --red-bg: rgba(255, 69, 58, 0.16);
+    --red-bd: rgba(255, 69, 58, 0.34);
+    --purple: #bf5af2;
+    --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    --pop-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+    --scroll-thumb: rgba(255, 255, 255, 0.24);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    color: var(--text-1);
+    background: var(--canvas);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    border: 1px solid var(--border);
+  }
+  html[data-embedded="1"] body { border: 0; }
+  html[data-embedded="1"] header.topbar { height: 44px; }
+  html[data-embedded="1"] .traffic-lights,
+  html[data-embedded="1"] #btnTheme { display: none !important; }
+
+  /* ---------- macOS 风格无边框毛玻璃顶栏 ---------- */
+  header.topbar {
+    height: 50px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--bar-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    user-select: none;
+  }
+  .top-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .traffic-lights {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .tl-btn {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 0.5px solid rgba(0, 0, 0, 0.16);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    color: transparent;
+    cursor: pointer;
+    padding: 0;
+    transition: filter .12s, color .12s;
+  }
+  .tl-btn.close { background: #ff5f57; }
+  .tl-btn.min   { background: #febc2e; }
+  .tl-btn.max   { background: #28c840; }
+  .traffic-lights:hover .tl-btn { color: rgba(0, 0, 0, 0.58); }
+  .tl-btn:active { filter: brightness(0.85); }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .brand-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: linear-gradient(145deg, #007aff, #5856d6);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    box-shadow: 0 2px 6px rgba(0, 122, 255, 0.28);
+    flex-shrink: 0;
+  }
+  .brand h1 {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .segmented {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--seg-bg);
+    gap: 2px;
+  }
+  .seg-btn {
+    height: 26px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background .16s, color .16s, box-shadow .16s;
+    white-space: nowrap;
+  }
+  .seg-btn:hover { color: var(--text-1); }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--seg-active);
+    color: var(--text-1);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+  }
+
+  .top-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .env-pill {
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .env-pill.ok { color: var(--green); border-color: var(--green-bd); background: var(--green-bg); }
+  .env-pill.bad { color: var(--red); border-color: var(--red-bd); background: var(--red-bg); }
+
+  .icon-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .icon-btn:hover { background: var(--head-hover); color: var(--text-1); }
+
+  /* ---------- 顶部悬浮设置卡片 ---------- */
+  .controls-wrap { padding: 12px 16px 6px; flex-shrink: 0; }
+  .card {
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    padding: 11px 13px;
+  }
+  .field { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .field:last-of-type { margin-bottom: 0; }
+  .field label { width: 66px; flex-shrink: 0; font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .field input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--text-1);
+    background: var(--bg-soft);
+    outline: none;
+    font-family: inherit;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .field input:focus {
+    background: var(--bg);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .field input::placeholder { color: var(--text-3); }
+  .field button {
+    height: 30px;
+    padding: 0 11px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-1);
+    cursor: pointer;
+    flex-shrink: 0;
+    font-family: inherit;
+    transition: background .15s;
+  }
+  .field button:hover { background: var(--head-hover); }
+
+  .stats {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 7px 10px;
+    background: var(--bg-soft);
+    border-radius: 8px;
+    font-size: 11.5px;
+    color: var(--text-2);
+    margin-top: 9px;
+    flex-wrap: wrap;
+  }
+  .stats b { color: var(--text-1); font-weight: 600; }
+  .stats .sep { width: 1px; height: 11px; background: var(--border); }
+
+  .sel-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+  .sel-actions .sel-info { font-size: 11px; color: var(--text-2); margin-right: 2px; }
+  .sel-actions .sel-info b { color: var(--primary); font-weight: 600; }
+  .pill-btn {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background .14s, color .14s, border-color .14s;
+  }
+  .pill-btn:hover { background: var(--head-hover); color: var(--text-1); }
+  .pill-btn.unc:hover { border-color: var(--green-bd); background: var(--green-bg); color: var(--green); }
+  .pill-btn.cen:hover { border-color: var(--red-bd); background: var(--red-bg); color: var(--red); }
+
+  .mosaic-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--divider);
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .mosaic-bar select {
+    height: 27px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 11.5px;
+    color: var(--text-1);
+    background: var(--bg-soft);
+    font-family: inherit;
+    outline: none;
+    cursor: pointer;
+  }
+  .mosaic-bar select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .mosaic-bar .mstat { font-size: 11.5px; color: var(--text-2); }
+  .mosaic-bar .mstat b { font-weight: 600; }
+  .mosaic-bar .btn-mini {
+    height: 27px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: 1px solid var(--blue-bd);
+    background: var(--blue-bg);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: filter .15s;
+  }
+  .mosaic-bar .btn-mini:hover:not(:disabled) { filter: brightness(0.95); }
+  .mosaic-bar .btn-mini.stop { border-color: var(--red-bd); background: var(--red-bg); color: var(--red); }
+  .mosaic-bar .btn-mini:disabled { opacity: .45; cursor: not-allowed; }
+
+  .mosaic-dirs {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    padding: 7px 10px;
+    border: 1px solid var(--divider);
+    border-radius: 8px;
+    background: var(--bg-soft);
+    font-size: 11.5px;
+    color: var(--text-2);
+  }
+  .mosaic-dirs.show { display: flex; }
+  .mosaic-dirs label { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
+  .mosaic-dirs input {
+    width: 78px;
+    height: 24px;
+    padding: 0 7px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 11.5px;
+    color: var(--text-1);
+    background: var(--bg);
+    font-family: inherit;
+    outline: none;
+  }
+  .mosaic-dirs input:focus { border-color: var(--primary); box-shadow: 0 0 0 2px var(--focus-ring); }
+  .mosaic-dirs .tip { font-size: 11px; color: var(--text-3); margin-left: auto; }
+
+  body.drag-over::after {
+    content: '松开鼠标即可导入视频文件或文件夹';
+    position: fixed;
+    inset: 12px;
+    border: 2px dashed var(--primary);
+    border-radius: 14px;
+    background: var(--bar-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--primary);
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+    pointer-events: none;
+  }
+
+  /* ---------- 主列表区 ---------- */
+  main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 16px 12px;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+  @supports not (scrollbar-color: auto) {
+    main::-webkit-scrollbar,
+    .group-body::-webkit-scrollbar { width: 8px; height: 8px; }
+    main::-webkit-scrollbar-thumb,
+    .group-body::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+    main::-webkit-scrollbar-track,
+    .group-body::-webkit-scrollbar-track { background: var(--scroll-track); }
+  }
+
+  details.group {
+    margin-bottom: 10px;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+  }
+  summary.group-head {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    cursor: pointer;
+    user-select: none;
+    background: var(--head-bg);
+    transition: background .15s;
+  }
+  summary.group-head::-webkit-details-marker { display: none; }
+  summary.group-head:hover { background: var(--head-hover); }
+  summary.group-head::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-right: 1.6px solid var(--text-3);
+    border-bottom: 1.6px solid var(--text-3);
+    transform: rotate(-45deg);
+    margin-right: 2px;
+    flex-shrink: 0;
+    transition: transform .18s ease;
+  }
+  details.group[open] > summary.group-head::before { transform: rotate(45deg); }
+  .group-head .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .group-head .gname { font-weight: 600; font-size: 12.5px; color: var(--text-1); }
+  .group-head .gcount {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-2);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 7px;
+    line-height: 17px;
+  }
+  .group-head .gdesc { font-size: 11px; color: var(--text-3); margin-left: auto; }
+  .grp-chk, .row-chk {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--primary);
+    flex-shrink: 0;
+  }
+  .chk-spacer { width: 14px; height: 14px; flex-shrink: 0; }
+  .row.unchecked { opacity: .5; }
+  .row.unchecked .fname { text-decoration: line-through; text-decoration-color: var(--text-3); }
+
+  details.group::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+  }
+  details.group:not([open])::details-content { block-size: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    details.group::details-content {
+      transition: block-size .22s ease, content-visibility .22s ease;
+      transition-behavior: allow-discrete;
+    }
+  }
+
+  .group-body {
+    max-height: 300px;
+    overflow-y: auto;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--divider);
+    font-size: 12px;
+    transition: background .12s;
+  }
+  .row:hover { background: var(--bg-hover); }
+  .row .fname {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+    color: var(--text-1);
+  }
+  .row .to {
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text-3);
+    flex-shrink: 0;
+    max-width: 46%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row .badge {
+    font-size: 10.5px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    line-height: 16px;
+  }
+  .badge.overwrite { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-bd); }
+  .badge.skip-dup { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); }
+  .badge.new { background: var(--blue-bg); color: var(--primary); border: 1px solid var(--blue-bd); }
+  .badge.m-unc { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-bd); cursor: pointer; font-weight: 600; }
+  .badge.m-cen { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-bd); cursor: pointer; font-weight: 600; }
+  .badge.m-sus { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); cursor: pointer; font-weight: 600; }
+  .badge.m-err { background: var(--seg-bg); color: var(--text-3); }
+  .badge.m-unc:hover, .badge.m-cen:hover, .badge.m-sus:hover { filter: brightness(0.92); }
+
+  .prog-wrap {
+    display: none;
+    padding: 0 16px 6px;
+    background: var(--canvas);
+    flex-shrink: 0;
+  }
+  .prog-wrap.show { display: block; }
+  .prog-wrap progress {
+    width: 100%;
+    height: 6px;
+    appearance: none;
+    border: 0 solid;
+    border-radius: 999px;
+    overflow: clip;
+    background: var(--seg-bg);
+    display: block;
+  }
+  .prog-wrap progress::-webkit-progress-bar { background: transparent; }
+  .prog-wrap progress::-webkit-progress-value {
+    background: var(--primary);
+    border-radius: 999px;
+    transition: inline-size .2s;
+  }
+
+  .empty {
+    text-align: center;
+    color: var(--text-3);
+    padding: 52px 20px;
+    font-size: 12.5px;
+    line-height: 1.9;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+  }
+  .empty .big { font-size: 32px; display: block; margin-bottom: 8px; opacity: .55; }
+
+  footer {
+    flex-shrink: 0;
+    padding: 10px 16px;
+    border-top: 1px solid var(--divider);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bar-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+  footer .info {
+    font-size: 11.5px;
+    color: var(--text-3);
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  footer .info.warn { color: var(--red); }
+  footer .info.ok { color: var(--green); }
+
+  .btn {
+    height: 30px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--text-1);
+    white-space: nowrap;
+    transition: background .15s, transform .1s;
+  }
+  .btn:hover:not(:disabled) { background: var(--head-hover); }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn.primary {
+    background: var(--primary);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 1px 3px rgba(0, 122, 255, 0.30);
+  }
+  .btn.primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-2);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .chk:hover { color: var(--text-1); }
+  .chk input { width: 14px; height: 14px; margin: 0; cursor: pointer; accent-color: var(--primary); flex-shrink: 0; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 60px;
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(29, 29, 31, .92);
+    color: #fff;
+    font-size: 12px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    box-shadow: var(--pop-shadow);
+    opacity: 0;
+    transition: all .2s;
+    pointer-events: none;
+    max-width: 80%;
+    text-align: center;
+    z-index: 40;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<header class="topbar" id="titlebar">
+  <div class="top-left">
+    <div class="traffic-lights">
+      <button type="button" class="tl-btn close" id="btnWinClose" title="关闭" aria-label="关闭">×</button>
+      <button type="button" class="tl-btn min" id="btnWinMin" title="最小化" aria-label="最小化">−</button>
+      <button type="button" class="tl-btn max" id="btnWinMax" title="最大化 / 还原" aria-label="最大化">+</button>
+    </div>
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true">🗂</span>
+      <h1>视频分类</h1>
+    </div>
+  </div>
+
+  <div class="segmented" id="modeSegment" role="group" aria-label="分类方式">
+    <button type="button" class="seg-btn" data-mode="actor" aria-pressed="true">按演员名</button>
+    <button type="button" class="seg-btn" data-mode="mosaic" aria-pressed="false">按有码/无码</button>
+    <button type="button" class="seg-btn" data-mode="mosaic_actor" aria-pressed="false">有码/无码 → 演员</button>
+  </div>
+
+  <div class="top-right">
+    <span class="env-pill" id="envPill" title="本地 AI ONNX 模型状态">检测引擎…</span>
+    <button type="button" class="icon-btn" id="btnTheme" title="切换浅色/深色外观" aria-label="切换外观">☾</button>
+  </div>
+</header>
+
+<section class="controls-wrap">
+  <div class="card">
+    <div class="field">
+      <label for="srcDir">源视频</label>
+      <input id="srcDir" type="text" placeholder="选择文件夹、指定视频文件，或直接拖入窗口">
+      <button type="button" id="btnPickSrc">选文件夹…</button>
+      <button type="button" id="btnPickFiles">选文件…</button>
+    </div>
+
+    <div class="field">
+      <label for="targetRoot">目标根目录</label>
+      <input id="targetRoot" type="text" placeholder="例如 H:\女优（仅检测有码/无码时可留空）">
+      <button type="button" id="btnPickTarget">选择…</button>
+    </div>
+
+    <div class="stats" id="stats" style="display:none">
+      <span>共 <b id="stTotal">0</b> 个视频</span>
+      <span class="sep" id="stExistSep"></span>
+      <span id="stExistWrap">已有子目录 <b id="stExist">0</b> 个</span>
+      <span class="sep"></span>
+      <span id="stSummary"></span>
+      <span class="sel-actions" id="selActions" style="display:none">
+        <span class="sel-info">已选 <b id="selCount">0</b>/<span id="selTotal">0</span></span>
+        <button type="button" class="pill-btn" data-sel="all" title="勾选所有可移动文件">全选</button>
+        <button type="button" class="pill-btn" data-sel="none" title="取消勾选所有文件">全不选</button>
+        <button type="button" class="pill-btn unc" data-sel="unc" id="btnSelUnc" style="display:none" title="仅勾选检测为无码的可移动文件">仅无码</button>
+        <button type="button" class="pill-btn cen" data-sel="cen" id="btnSelCen" style="display:none" title="仅勾选检测为有码的可移动文件">仅有码</button>
+      </span>
+    </div>
+
+    <div class="mosaic-bar" id="mosaicBar" style="display:none">
+      <button type="button" class="btn-mini" id="btnDetect" disabled>🔍 检测有码/无码</button>
+      <label for="optTagMode" style="font-size:11.5px;color:var(--text-2)">文件名：</label>
+      <select id="optTagMode" title="执行移动时是否给文件名附加 -无码 / -有码 后缀">
+        <option value="none">不改文件名（仅显示结果）</option>
+        <option value="uncensored">仅无码加 -无码</option>
+        <option value="both">无码/有码都加后缀</option>
+      </select>
+      <span class="mstat" id="mosaicSummary">点左侧按钮用本地 AI 模型抽帧检测</span>
+    </div>
+
+    <div class="mosaic-dirs" id="mosaicDirsRow">
+      <span>分类目录：</span>
+      <label>无码 <input id="dirUnc" type="text" value="无码" placeholder="留空跳过"></label>
+      <label>有码 <input id="dirCen" type="text" value="有码" placeholder="留空跳过"></label>
+      <label>疑似 <input id="dirSus" type="text" value="疑似" placeholder="留空跳过"></label>
+      <span class="tip">留空某个目录名将跳过该类别</span>
+    </div>
+  </div>
+</section>
+
+<main id="main">
+  <div class="empty">
+    <span class="big">🗂</span>
+    选择源文件夹或指定视频文件（支持直接把文件/文件夹拖进窗口）<br>
+    点右下角「预览分类」；仅检测有码/无码时目标根目录可留空
+  </div>
+</main>
+
+<div class="prog-wrap" id="progWrap">
+  <progress id="moveProgress" max="100" value="0" aria-label="文件处理进度"></progress>
+</div>
+
+<footer>
+  <div class="info" id="footInfo">准备就绪</div>
+  <label class="chk" title="勾选后遇到目标目录已存在同名文件时会安全覆盖；不勾选则默认跳过以防误删旧文件">
+    <input type="checkbox" id="optOverwrite">
+    <span>覆盖同名文件</span>
+  </label>
+  <label class="chk" title="勾选后执行移动时会在源文件夹生成 _视频分类日志_时间.txt">
+    <input type="checkbox" id="optLog">
+    <span>生成操作日志</span>
+  </label>
+  <button type="button" class="btn" id="btnPreview">预览分类</button>
+  <button type="button" class="btn primary" id="btnRun" disabled>执行移动</button>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  if (window !== window.parent) {
+    document.documentElement.setAttribute('data-embedded', '1')
+    if (!window.__TAURI__ && window.parent && window.parent.__TAURI__) {
+      window.__TAURI__ = window.parent.__TAURI__
+    }
+  }
+  var tauri = window.__TAURI__ || {}
+  var invoke = tauri.core ? tauri.core.invoke : null
+  var listen = tauri.event ? tauri.event.listen : null
+  var winApi = (tauri.window && tauri.window.getCurrentWindow) ? tauri.window.getCurrentWindow() : null
+  var $ = function (id) { return document.getElementById(id) }
+
+  var state = {
+    srcDir: '',
+    srcFiles: [],
+    targetRoot: '',
+    plan: null,
+    running: false,
+    detecting: false,
+    overwrite: false,
+    writeLog: false,
+    classifyMode: 'actor',
+    mosaicDirs: { uncensored: '无码', censored: '有码', suspect: '疑似' },
+    tagMode: 'none',
+    theme: 'light',
+    mosaicStatus: { available: false, reason: '正在检查引擎…' },
+    mosaicMap: {},
+    deselectedSet: {}
+  }
+
+  function applyTheme(theme) {
+    var dark = theme === 'dark'
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark')
+    else document.documentElement.removeAttribute('data-theme')
+    var btn = $('btnTheme')
+    if (btn) {
+      btn.textContent = dark ? '☀' : '☾'
+      btn.title = dark ? '切换到浅色外观' : '切换到深色外观'
+    }
+  }
+
+  function syncModeSegment() {
+    var btns = document.querySelectorAll('#modeSegment .seg-btn')
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute('aria-pressed', btns[i].getAttribute('data-mode') === state.classifyMode ? 'true' : 'false')
+    }
+  }
+
+  function fmtSize(bytes) {
+    var b = Number(bytes || 0)
+    if (b <= 0) return ''
+    if (b >= 1073741824) return (b / 1073741824).toFixed(2) + 'GB'
+    if (b >= 1048576) return (b / 1048576).toFixed(0) + 'MB'
+    return Math.max(1, Math.round(b / 1024)) + 'KB'
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  }
+
+  var toastTimer = null
+  function toast(msg) {
+    var el = $('toast')
+    el.textContent = msg
+    el.classList.add('show')
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(function () { el.classList.remove('show') }, 2200)
+  }
+
+  function setFoot(text, cls) {
+    var el = $('footInfo')
+    el.textContent = text
+    el.title = text
+    el.className = 'info' + (cls ? ' ' + cls : '')
+  }
+
+  function applyMosaicTagLocal(fileName, label, mode) {
+    if (!label || mode === 'none') return fileName
+    var tag = label === 'uncensored' ? '无码' : (label === 'censored' && mode === 'both' ? '有码' : '')
+    if (!tag) return fileName
+    var dot = fileName.lastIndexOf('.')
+    var stem = dot > 0 ? fileName.slice(0, dot) : fileName
+    var ext = dot > 0 ? fileName.slice(dot) : ''
+    if (/(?:[-_](?:无码|有码|uncensored|uc))$/i.test(stem)) return fileName
+    return stem + '-' + tag + ext
+  }
+
+  function effectiveFileName(it) {
+    var m = state.mosaicMap[it.srcPath]
+    var label = m && m.ok ? m.label : ''
+    return applyMosaicTagLocal(it.file, label, state.tagMode)
+  }
+
+  function saveConfig() {
+    if (!invoke) return
+    invoke('cmd_set_config', {
+      cfg: {
+        srcDir: state.srcDir,
+        targetRoot: state.targetRoot,
+        overwrite: state.overwrite,
+        writeLog: state.writeLog,
+        classifyMode: state.classifyMode,
+        mosaicDirs: state.mosaicDirs,
+        tagMode: state.tagMode,
+        theme: state.theme
+      }
+    }).catch(function () {})
+  }
+
+  function syncMosaicDirsUI() {
+    var row = $('mosaicDirsRow')
+    var show = state.plan && state.plan.ok && state.plan.items.length > 0 && state.classifyMode !== 'actor'
+    row.classList.toggle('show', !!show)
+  }
+
+  function isItemSelected(it) {
+    return !!it && it.action === 'move' && !state.deselectedSet[it.srcPath]
+  }
+
+  function getSelectionStats(plan) {
+    var movable = 0, selected = 0, selOverwrite = 0, uncMov = 0, cenMov = 0
+    if (!plan || !plan.ok || !plan.items) return { movable: 0, selected: 0, selOverwrite: 0, uncMov: 0, cenMov: 0 }
+    for (var i = 0; i < plan.items.length; i++) {
+      var it = plan.items[i]
+      if (it.action !== 'move') continue
+      movable++
+      if (!state.deselectedSet[it.srcPath]) {
+        selected++
+        if (it.willOverwrite) selOverwrite++
+      }
+      var m = state.mosaicMap[it.srcPath]
+      if (m && m.ok && m.label === 'uncensored') uncMov++
+      if (m && m.ok && m.label === 'censored') cenMov++
+    }
+    return { movable: movable, selected: selected, selOverwrite: selOverwrite, uncMov: uncMov, cenMov: cenMov }
+  }
+
+  function syncSelectionUI() {
+    var plan = state.plan
+    var box = $('selActions')
+    if (!plan || !plan.ok || !plan.hasTarget) { box.style.display = 'none'; return }
+    var st = getSelectionStats(plan)
+    if (st.movable === 0) { box.style.display = 'none'; return }
+    box.style.display = 'inline-flex'
+    $('selCount').textContent = st.selected
+    $('selTotal').textContent = st.movable
+    $('btnSelUnc').style.display = st.uncMov > 0 ? '' : 'none'
+    $('btnSelCen').style.display = st.cenMov > 0 ? '' : 'none'
+
+    var grpChks = $('main').querySelectorAll('input.grp-chk')
+    for (var i = 0; i < grpChks.length; i++) {
+      var gEl = grpChks[i].closest('details.group')
+      if (!gEl) continue
+      var rowChks = gEl.querySelectorAll('input.row-chk')
+      var checkedCount = 0
+      for (var j = 0; j < rowChks.length; j++) if (rowChks[j].checked) checkedCount++
+      grpChks[i].checked = rowChks.length > 0 && checkedCount === rowChks.length
+      grpChks[i].indeterminate = checkedCount > 0 && checkedCount < rowChks.length
+    }
+  }
+
+  function setSelectedFiles(files) {
+    var list = (files || []).filter(Boolean)
+    if (!list.length) return
+    state.srcFiles = list
+    var first = list[0]
+    var idx = Math.max(first.lastIndexOf('\\'), first.lastIndexOf('/'))
+    state.srcDir = idx > 0 ? first.slice(0, idx) : ''
+    $('srcDir').value = list.length === 1 ? first : ('已选 ' + list.length + ' 个视频文件（' + first.slice(idx + 1) + ' 等）')
+    saveConfig()
+  }
+
+  function setSelectedDir(dir) {
+    state.srcFiles = []
+    state.srcDir = dir
+    $('srcDir').value = dir
+    saveConfig()
+  }
+
+  function buildAnalyzeReq() {
+    return {
+      srcDir: state.srcFiles.length ? null : state.srcDir,
+      srcFiles: state.srcFiles.length ? state.srcFiles.slice() : null,
+      targetRoot: state.targetRoot,
+      classifyMode: state.classifyMode,
+      mosaicDirs: state.mosaicDirs,
+      mosaicMap: state.mosaicMap
+    }
+  }
+
+  function renderMosaicBar() {
+    var bar = $('mosaicBar')
+    var plan = state.plan
+    if (!plan || !plan.ok || !plan.items.length) {
+      bar.style.display = 'none'
+      syncMosaicDirsUI()
+      return
+    }
+    bar.style.display = 'flex'
+    syncMosaicDirsUI()
+    var st = state.mosaicStatus || { available: false }
+    var btn = $('btnDetect')
+    if (state.detecting) {
+      btn.disabled = false
+      btn.className = 'btn-mini stop'
+      btn.textContent = '⏹ 停止检测'
+    } else {
+      btn.disabled = !st.available || state.running
+      btn.className = 'btn-mini'
+      btn.textContent = '🔍 检测有码/无码'
+    }
+    if (!st.available) {
+      $('mosaicSummary').innerHTML = '<span style="color:var(--red)">' + esc(st.reason || '模型未就绪') + '</span>'
+      return
+    }
+    var unc = 0, cen = 0, sus = 0
+    for (var i = 0; i < plan.items.length; i++) {
+      var m = state.mosaicMap[plan.items[i].srcPath]
+      if (!m || !m.ok) continue
+      if (m.label === 'uncensored') unc++
+      else if (m.label === 'censored') cen++
+      else if (m.label === 'suspect') sus++
+    }
+    var totalDet = unc + cen + sus
+    if (totalDet === 0) {
+      $('mosaicSummary').textContent = '点按钮本地 ONNX 抽帧检测（点标签可改标）'
+    } else {
+      $('mosaicSummary').innerHTML = '已检测 <b>' + totalDet + '/' + plan.items.length + '</b>：' +
+        '<span style="color:var(--green)">无码 <b>' + unc + '</b></span>　' +
+        '<span style="color:var(--red)">有码 <b>' + cen + '</b></span>' +
+        (sus ? '　<span style="color:var(--amber)">疑似 <b>' + sus + '</b></span>' : '') +
+        ' <span style="color:var(--text-3)">（点标签可改标）</span>'
+    }
+  }
+
+  var ACTOR_GROUPS = [
+    { key: 'exact', name: '移入已有演员文件夹', color: 'var(--green-solid)', filter: function (i) { return i.action === 'move' && i.matchType === 'exact' } },
+    { key: 'new', name: '新建文件夹后移入', color: 'var(--primary)', filter: function (i) { return i.action === 'move' && i.matchType === 'new' } },
+    { key: 'group', name: '合演（进「合演」目录）', color: 'var(--purple)', filter: function (i) { return i.action === 'move' && i.matchType === 'group' } },
+    { key: 'skip', name: '跳过（非演员名 / 未移动）', color: 'var(--amber)', filter: function (i) { return i.action === 'skip' } }
+  ]
+  var MOSAIC_GROUPS = [
+    { key: 'mosaic_unc', name: '无码分类', color: 'var(--green-solid)', filter: function (i) { return i.action === 'move' && i.matchType === 'mosaic_unc' } },
+    { key: 'mosaic_cen', name: '有码分类', color: 'var(--red)', filter: function (i) { return i.action === 'move' && i.matchType === 'mosaic_cen' } },
+    { key: 'mosaic_sus', name: '疑似有码', color: 'var(--amber)', filter: function (i) { return i.action === 'move' && i.matchType === 'mosaic_sus' } },
+    { key: 'skip', name: '待检测 / 跳过', color: 'var(--text-3)', filter: function (i) { return i.action === 'skip' } }
+  ]
+  var DETECT_ONLY_GROUPS = [
+    { key: 'detect_only', name: '视频列表（仅检测，未设目标目录）', color: 'var(--primary)', filter: function () { return true } }
+  ]
+
+  function groupDesc(key, plan) {
+    if (key === 'exact') return '直接移入已有文件夹'
+    if (key === 'new') return '将在目标根目录下创建'
+    if (key === 'group') return '统一归档到「合演」'
+    if (key === 'mosaic_unc') return plan.classifyMode === 'mosaic_actor' ? '无码目录 → 演员子目录' : '按自定义无码目录归档'
+    if (key === 'mosaic_cen') return plan.classifyMode === 'mosaic_actor' ? '有码目录 → 演员子目录' : '按自定义有码目录归档'
+    if (key === 'mosaic_sus') return plan.classifyMode === 'mosaic_actor' ? '疑似目录 → 演员子目录' : '按自定义疑似目录归档'
+    if (key === 'detect_only') return '填写目标根目录后可执行分类移动'
+    if (key === 'skip') return '留在源目录不动'
+    return ''
+  }
+
+  function renderPlan() {
+    var plan = state.plan
+    var main = $('main')
+    if (!plan || !plan.items.length) {
+      main.innerHTML = '<div class="empty"><span class="big">📭</span>没有找到视频文件<br>支持的格式：mp4 / mkv / avi / wmv / mov / ts 等</div>'
+      return
+    }
+    var activeGroups = !plan.hasTarget
+      ? DETECT_ONLY_GROUPS
+      : ((plan.classifyMode === 'mosaic' || plan.classifyMode === 'mosaic_actor') ? MOSAIC_GROUPS : ACTOR_GROUPS)
+
+    var html = ''
+    for (var gi = 0; gi < activeGroups.length; gi++) {
+      var g = activeGroups[gi]
+      var items = plan.items.filter(g.filter)
+      if (!items.length) continue
+      var groupHasMovable = plan.hasTarget && items.some(function (it) { return it.action === 'move' })
+      html += '<details class="group" data-group="' + g.key + '" open>'
+      html += '<summary class="group-head">'
+      if (groupHasMovable) {
+        html += '<input type="checkbox" class="grp-chk" data-act="toggle-group" data-group="' + g.key + '" aria-label="全选或取消全选本组" title="全选 / 取消全选本组">'
+      }
+      html += '<span class="dot" style="background:' + g.color + '"></span>'
+      html += '<span class="gname">' + g.name + '</span>'
+      html += '<span class="gcount">' + items.length + '</span>'
+      html += '<span class="gdesc">' + groupDesc(g.key, plan) + '</span>'
+      html += '</summary><div class="group-body">'
+
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i]
+        var m = state.mosaicMap[it.srcPath]
+        var canSelect = plan.hasTarget && it.action === 'move'
+        var checked = canSelect && isItemSelected(it)
+        html += '<div class="row' + (canSelect && !checked ? ' unchecked' : '') + '">'
+        if (canSelect) {
+          html += '<input type="checkbox" class="row-chk" data-act="toggle-item" data-srcpath="' + esc(it.srcPath) + '"' + (checked ? ' checked' : '') + ' aria-label="' + esc('选择 ' + it.file) + '">'
+        } else if (plan.hasTarget) {
+          html += '<span class="chk-spacer" aria-hidden="true"></span>'
+        }
+        html += '<span class="fname" title="' + esc(it.file) + '">' + esc(it.file) + '</span>'
+        if (m) {
+          if (m.ok && m.label === 'uncensored') {
+            var tipU = m.manual ? '手动标记为无码（点击切换）' : ('AI 判定无码：抽检 ' + m.checkedFrames + ' 帧均未命中，耗时 ' + (m.ms / 1000).toFixed(1) + 's（点击可改标）')
+            html += '<span class="badge m-unc" data-act="cycle-mosaic" data-srcpath="' + esc(it.srcPath) + '" title="' + esc(tipU) + '">无码</span>'
+          } else if (m.ok && m.label === 'censored') {
+            var tipC = m.manual ? '手动标记为有码（点击切换）' : ('AI 判定有码：命中 ' + m.hitFrames + '/' + m.checkedFrames + ' 帧，置信度 ' + m.maxConf + '，耗时 ' + (m.ms / 1000).toFixed(1) + 's（点击可改标）')
+            html += '<span class="badge m-cen" data-act="cycle-mosaic" data-srcpath="' + esc(it.srcPath) + '" title="' + esc(tipC) + '">有码</span>'
+          } else if (m.ok && m.label === 'suspect') {
+            var tipS = '疑似有码：命中 ' + m.hitFrames + '/' + m.checkedFrames + ' 帧（置信度 ' + m.maxConf + '），建议核对后点击改标'
+            html += '<span class="badge m-sus" data-act="cycle-mosaic" data-srcpath="' + esc(it.srcPath) + '" title="' + esc(tipS) + '">疑似</span>'
+          } else if (!m.ok) {
+            html += '<span class="badge m-err" title="' + esc(m.error || '检测失败') + '">检测失败</span>'
+          }
+        }
+        if (it.willOverwrite) {
+          var sizeHint = (it.srcSize && it.targetSize) ? ('（源 ' + fmtSize(it.srcSize) + ' / 旧 ' + fmtSize(it.targetSize) + '）') : ''
+          var smaller = it.srcSize > 0 && it.targetSize > 0 && it.srcSize < it.targetSize
+          if (state.overwrite) {
+            html += '<span class="badge overwrite" title="' + esc('目标已有同名文件' + sizeHint) + '">' + (smaller ? '覆盖(源更小!)' : '覆盖') + '</span>'
+          } else {
+            html += '<span class="badge skip-dup" title="' + esc('目标已有同名文件' + sizeHint + '，未勾选覆盖时将跳过') + '">同名跳过</span>'
+          }
+        }
+        if (it.action === 'move' && it.isNewDir) html += '<span class="badge new">新建</span>'
+        var effName = effectiveFileName(it)
+        var renamedSuffix = effName !== it.file ? effName : ''
+        var to = it.action === 'skip' ? (it.reason || '跳过') : ('→ ' + it.targetDir + '\\' + renamedSuffix)
+        html += '<span class="to" title="' + esc(to) + '">' + esc(to) + '</span>'
+        html += '</div>'
+      }
+      html += '</div></details>'
+    }
+    main.innerHTML = html
+    syncSelectionUI()
+  }
+
+  function renderStats() {
+    var plan = state.plan
+    var stats = $('stats')
+    if (!plan || !plan.ok) { stats.style.display = 'none'; return }
+    stats.style.display = 'flex'
+    $('stTotal').textContent = plan.summary.total
+    $('stExist').textContent = plan.existingCount
+    $('stExistSep').style.display = plan.hasTarget ? '' : 'none'
+    $('stExistWrap').style.display = plan.hasTarget ? '' : 'none'
+    var parts = []
+    if (!plan.hasTarget) {
+      parts.push('<span style="color:var(--text-3)">仅检测模式（未设置目标根目录）</span>')
+    } else if (plan.classifyMode === 'mosaic' || plan.classifyMode === 'mosaic_actor') {
+      parts.push('无码归档 <b>' + (plan.summary.mosaicUnc || 0) + '</b>')
+      parts.push('有码归档 <b>' + (plan.summary.mosaicCen || 0) + '</b>')
+      if (plan.summary.mosaicSus > 0) parts.push('疑似归档 <b>' + plan.summary.mosaicSus + '</b>')
+      parts.push('跳过/待检 <b>' + plan.summary.skip + '</b>')
+    } else {
+      parts.push('移入已有 <b>' + plan.summary.exact + '</b>')
+      parts.push('新建 <b>' + plan.summary.newDir + '</b>')
+      parts.push('合演 <b>' + plan.summary.group + '</b>')
+      parts.push('跳过 <b>' + plan.summary.skip + '</b>')
+    }
+    if (plan.summary.overwrite > 0) {
+      parts.push(state.overwrite
+        ? '<span style="color:var(--red)">覆盖 <b>' + plan.summary.overwrite + '</b></span>'
+        : '<span style="color:var(--amber)">同名跳过 <b>' + plan.summary.overwrite + '</b></span>')
+    }
+    $('stSummary').innerHTML = parts.join('　')
+    syncSelectionUI()
+  }
+
+  function updateRunFoot() {
+    var plan = state.plan
+    if (!plan || !plan.ok) return
+    if (!plan.hasTarget) {
+      setFoot('仅检测模式：点上方「检测有码/无码」查看结果；如需分类移动请填写目标根目录', '')
+      $('btnRun').textContent = '执行移动'
+      $('btnRun').disabled = true
+      return
+    }
+    var st = getSelectionStats(plan)
+    var actualMovable = state.overwrite ? st.selected : Math.max(0, st.selected - st.selOverwrite)
+    if (st.movable === 0) {
+      $('btnRun').textContent = '执行移动'
+      setFoot(plan.classifyMode !== 'actor' ? '当前按有码/无码分类，请先点「检测有码/无码」后再执行移动' : '没有需要移动的文件', 'warn')
+      $('btnRun').disabled = true
+    } else if (st.selected === 0) {
+      $('btnRun').textContent = '执行移动'
+      setFoot('尚未勾选要移动的文件（可勾选单个文件或点「全选」）', 'warn')
+      $('btnRun').disabled = true
+    } else if (actualMovable === 0) {
+      $('btnRun').textContent = '执行移动'
+      setFoot('所选文件在目标位置均已存在（勾选「覆盖同名文件」才可覆盖）', 'warn')
+      $('btnRun').disabled = true
+    } else {
+      $('btnRun').disabled = !!(state.detecting || state.running)
+      $('btnRun').textContent = st.selected < st.movable ? ('执行移动 (' + actualMovable + ')') : '执行移动'
+      var prefix = st.selected < st.movable ? ('已选 ' + st.selected + '/' + st.movable + ' 个，') : ''
+      if (state.detecting) {
+        setFoot('正在检测有码/无码，完成后即可执行移动…', '')
+      } else if (st.selOverwrite > 0) {
+        setFoot(state.overwrite
+          ? (prefix + '将移动 ' + st.selected + ' 个文件，其中 ' + st.selOverwrite + ' 个会覆盖同名文件')
+          : (prefix + '将移动 ' + actualMovable + ' 个文件（自动跳过 ' + st.selOverwrite + ' 个同名文件）'), state.overwrite ? 'warn' : '')
+      } else {
+        setFoot(prefix + '将移动 ' + st.selected + ' 个文件', '')
+      }
+    }
+  }
+
+  async function rebuildPlanInPlace() {
+    if (!state.plan || !state.plan.ok) return
+    if (!state.srcFiles.length && !state.srcDir) return
+    state.targetRoot = $('targetRoot').value.trim()
+    try {
+      var nextPlan = await invoke('cmd_analyze', { req: buildAnalyzeReq() })
+      if (nextPlan && nextPlan.ok) state.plan = nextPlan
+    } catch (_) {}
+    renderPlan()
+    renderStats()
+    renderMosaicBar()
+    syncMosaicDirsUI()
+    updateRunFoot()
+  }
+
+  async function doPreview() {
+    var tgt = $('targetRoot').value.trim()
+    if (!state.srcFiles.length) {
+      var src = $('srcDir').value.trim()
+      if (!src) { toast('请先选择源文件夹或视频文件'); return }
+      var isDir = await invoke('cmd_is_dir', { path: src })
+      if (isDir) {
+        state.srcDir = src
+      } else {
+        var isFile = await invoke('cmd_is_file', { path: src })
+        if (isFile) setSelectedFiles([src])
+        else { toast('源路径不存在，请重新选择'); return }
+      }
+    }
+    if (tgt) {
+      var tgtOk = await invoke('cmd_is_dir', { path: tgt })
+      if (!tgtOk) { toast('目标根目录不存在，请重新选择或留空仅检测'); return }
+    }
+    state.targetRoot = tgt
+    saveConfig()
+
+    setFoot('正在扫描…')
+    $('btnPreview').disabled = true
+    $('btnRun').disabled = true
+
+    try {
+      var firstPlan = await invoke('cmd_analyze', { req: buildAnalyzeReq() })
+      $('btnPreview').disabled = false
+      if (!firstPlan || !firstPlan.ok) {
+        state.plan = null
+        setFoot((firstPlan && firstPlan.error) || '扫描失败', 'warn')
+        toast((firstPlan && firstPlan.error) || '扫描失败')
+        return
+      }
+      if (firstPlan.items.length) {
+        var cached = await invoke('cmd_mosaic_cached_map', {
+          filePaths: firstPlan.items.map(function (it) { return it.srcPath })
+        })
+        state.mosaicMap = cached || {}
+      } else {
+        state.mosaicMap = {}
+      }
+      state.plan = state.classifyMode !== 'actor'
+        ? await invoke('cmd_analyze', { req: buildAnalyzeReq() })
+        : firstPlan
+      state.deselectedSet = {}
+      renderPlan()
+      renderStats()
+      renderMosaicBar()
+      updateRunFoot()
+    } catch (err) {
+      $('btnPreview').disabled = false
+      setFoot('扫描出错：' + String(err), 'warn')
+      toast('扫描出错')
+    }
+  }
+
+  async function doDetectMosaic() {
+    if (state.detecting) {
+      await invoke('cmd_mosaic_cancel')
+      return
+    }
+    var plan = state.plan
+    if (!plan || !plan.ok || !plan.items.length) { toast('请先预览分类'); return }
+
+    state.detecting = true
+    $('btnPreview').disabled = true
+    $('btnRun').disabled = true
+    renderMosaicBar()
+
+    var paths = plan.items.map(function (it) { return it.srcPath })
+    var progWrap = $('progWrap')
+    var progEl = $('moveProgress')
+    progEl.max = Math.max(1, paths.length)
+    progEl.value = 0
+    progWrap.classList.add('show')
+    setFoot('正在加载本地 ONNX 模型并抽帧检测…')
+
+    try {
+      var res = await invoke('cmd_mosaic_detect_batch', { filePaths: paths, samples: 18, force: false })
+      state.detecting = false
+      $('btnPreview').disabled = false
+      progWrap.classList.remove('show')
+      await rebuildPlanInPlace()
+      if (res && res.cancelled) {
+        setFoot('已停止检测（已完成的结果已保留）', 'warn')
+        toast('已停止检测')
+      } else if (!state.plan || !state.plan.hasTarget) {
+        setFoot('有码/无码检测完成（点任意标签可手动改标；填写目标根目录后可执行移动）', 'ok')
+        toast('检测完成')
+      } else {
+        setFoot('有码/无码检测完成，可勾选想移动的文件后点「执行移动」', 'ok')
+        toast('检测完成')
+      }
+    } catch (err) {
+      state.detecting = false
+      $('btnPreview').disabled = false
+      progWrap.classList.remove('show')
+      renderMosaicBar()
+      updateRunFoot()
+      setFoot('检测失败：' + String(err), 'warn')
+      toast('检测失败')
+    }
+  }
+
+  async function doRun() {
+    if (state.running) return
+    if (state.detecting) { toast('正在检测有码/无码，请稍候或先点「停止检测」'); return }
+    var plan = state.plan
+    if (!plan || !plan.ok) { toast('请先预览分类'); return }
+    if (!plan.hasTarget) { toast('请先选择目标根目录'); return }
+
+    var selectedItems = plan.items.filter(isItemSelected)
+    var st = getSelectionStats(plan)
+    var actualMovable = state.overwrite ? st.selected : Math.max(0, st.selected - st.selOverwrite)
+    if (actualMovable === 0) { toast(st.selected === 0 ? '请先勾选要移动的文件' : '没有需要移动的文件'); return }
+
+    if (state.overwrite && st.selOverwrite > 0) {
+      if (!window.confirm('已选中的文件中有 ' + st.selOverwrite + ' 个在目标位置已存在同名文件，\n执行后旧文件会被安全替换覆盖（不可恢复）。\n\n确定继续吗？')) return
+    } else {
+      var skipHint = (!state.overwrite && st.selOverwrite > 0) ? ('（自动跳过 ' + st.selOverwrite + ' 个同名文件）') : ''
+      if (!window.confirm('将移动所选的 ' + actualMovable + ' 个文件' + skipHint + '到：\n' + plan.targetRoot + '\n\n确定执行吗？')) return
+    }
+
+    var execItems = selectedItems.map(function (it) {
+      var effName = effectiveFileName(it)
+      var targetPath = it.targetPath
+      if (effName !== it.file) {
+        targetPath = it.targetPath.slice(0, it.targetPath.length - it.file.length) + effName
+      }
+      return { file: it.file, srcPath: it.srcPath, targetPath: targetPath, action: 'move' }
+    })
+
+    state.running = true
+    $('btnRun').disabled = true
+    $('btnPreview').disabled = true
+    $('optOverwrite').disabled = true
+    $('optLog').disabled = true
+    var progWrap = $('progWrap')
+    var progEl = $('moveProgress')
+    progEl.max = Math.max(1, st.selected)
+    progEl.value = 0
+    progWrap.classList.add('show')
+    setFoot('正在移动文件…')
+
+    try {
+      var res = await invoke('cmd_execute', {
+        req: {
+          srcDir: plan.srcDir,
+          targetRoot: plan.targetRoot,
+          items: execItems,
+          overwrite: state.overwrite,
+          writeLog: state.writeLog
+        }
+      })
+      state.running = false
+      $('btnPreview').disabled = false
+      $('optOverwrite').disabled = false
+      $('optLog').disabled = false
+      progWrap.classList.remove('show')
+
+      var msg = '完成：移动 ' + res.moved + ' 个'
+      if (res.overwritten > 0) msg += '（覆盖 ' + res.overwritten + '）'
+      if (res.skipped > 0) msg += '，跳过 ' + res.skipped + ' 个'
+      if (res.failed > 0) msg += '，失败 ' + res.failed + ' 个'
+      if (res.failed > 0) {
+        setFoot(msg + '。' + res.errors.map(function (e) { return e.file + '：' + e.message }).join('；'), 'warn')
+      } else {
+        setFoot(msg, 'ok')
+      }
+      if (state.writeLog && res.logPath) toast('已生成移动日志')
+
+      if (state.srcFiles.length) {
+        var remain = []
+        for (var i = 0; i < state.srcFiles.length; i++) {
+          if (await invoke('cmd_is_file', { path: state.srcFiles[i] })) remain.push(state.srcFiles[i])
+        }
+        state.srcFiles = remain
+        if (remain.length) setSelectedFiles(remain)
+        else $('srcDir').value = ''
+      }
+
+      if (state.srcFiles.length || state.srcDir) {
+        var refreshed = await invoke('cmd_analyze', { req: buildAnalyzeReq() })
+        if (refreshed && refreshed.ok && refreshed.items.length) {
+          state.plan = refreshed
+          renderPlan()
+          renderStats()
+          renderMosaicBar()
+          updateRunFoot()
+        } else {
+          state.plan = null
+          $('main').innerHTML = '<div class="empty"><span class="big">✅</span>所选视频已全部处理完毕</div>'
+          $('stats').style.display = 'none'
+          $('mosaicBar').style.display = 'none'
+          $('mosaicDirsRow').classList.remove('show')
+          $('btnRun').disabled = true
+        }
+      }
+
+      if (res.moved > 0 && window.confirm(msg + '\n\n是否打开目标目录查看？')) {
+        invoke('cmd_open_folder', { path: plan.targetRoot })
+      }
+    } catch (err) {
+      state.running = false
+      $('btnPreview').disabled = false
+      $('btnRun').disabled = false
+      $('optOverwrite').disabled = false
+      $('optLog').disabled = false
+      progWrap.classList.remove('show')
+      setFoot('执行出错：' + String(err), 'warn')
+      toast('执行出错')
+    }
+  }
+
+  // ---------------- macOS 无边框窗口控制 ----------------
+  if (winApi) {
+    $('btnWinClose').addEventListener('click', function () { winApi.close() })
+    $('btnWinMin').addEventListener('click', function () { winApi.minimize() })
+    $('btnWinMax').addEventListener('click', function () { winApi.toggleMaximize() })
+    $('titlebar').addEventListener('mousedown', function (e) {
+      if (e.button !== 0 || e.target.closest('button, input, select, a')) return
+      if (e.detail === 2) winApi.toggleMaximize()
+      else winApi.startDragging()
+    })
+  }
+
+  // ---------------- 事件绑定 ----------------
+  $('btnTheme').addEventListener('click', function () {
+    var isDark = document.documentElement.getAttribute('data-theme') === 'dark'
+    state.theme = isDark ? 'light' : 'dark'
+    applyTheme(state.theme)
+    saveConfig()
+  })
+
+  $('modeSegment').addEventListener('click', function (e) {
+    var btn = e.target.closest('.seg-btn')
+    if (!btn) return
+    var mode = btn.getAttribute('data-mode')
+    if (!mode || mode === state.classifyMode) return
+    state.classifyMode = mode
+    syncModeSegment()
+    saveConfig()
+    syncMosaicDirsUI()
+    if (state.plan && state.plan.ok) rebuildPlanInPlace()
+  })
+
+  $('btnPickSrc').addEventListener('click', async function () {
+    var dir = await invoke('cmd_pick_folder', { title: '选择要分类的视频文件夹' })
+    if (dir) { setSelectedDir(dir); doPreview() }
+  })
+
+  $('btnPickFiles').addEventListener('click', async function () {
+    var list = await invoke('cmd_pick_files', { title: '选择要分类或检测的视频文件' })
+    if (list && list.length) { setSelectedFiles(list); doPreview() }
+  })
+
+  $('btnPickTarget').addEventListener('click', async function () {
+    var dir = await invoke('cmd_pick_folder', { title: '选择分类目标根目录' })
+    if (dir) {
+      $('targetRoot').value = dir
+      state.targetRoot = dir
+      saveConfig()
+      if (state.plan && state.plan.ok) rebuildPlanInPlace()
+    }
+  })
+
+  $('btnPreview').addEventListener('click', doPreview)
+  $('btnRun').addEventListener('click', doRun)
+  $('btnDetect').addEventListener('click', doDetectMosaic)
+
+  function onMosaicDirChange() {
+    state.mosaicDirs = {
+      uncensored: $('dirUnc').value.trim(),
+      censored: $('dirCen').value.trim(),
+      suspect: $('dirSus').value.trim()
+    }
+    saveConfig()
+    if (state.plan && state.plan.ok && state.classifyMode !== 'actor') rebuildPlanInPlace()
+  }
+  $('dirUnc').addEventListener('input', onMosaicDirChange)
+  $('dirCen').addEventListener('input', onMosaicDirChange)
+  $('dirSus').addEventListener('input', onMosaicDirChange)
+
+  $('optTagMode').addEventListener('change', function () {
+    state.tagMode = this.value
+    saveConfig()
+    if (state.plan && state.plan.ok) renderPlan()
+  })
+
+  $('selActions').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-sel]')
+    if (!btn || !state.plan || !state.plan.ok) return
+    var mode = btn.getAttribute('data-sel')
+    var items = state.plan.items
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i]
+      if (it.action !== 'move') continue
+      if (mode === 'all') delete state.deselectedSet[it.srcPath]
+      else if (mode === 'none') state.deselectedSet[it.srcPath] = true
+      else if (mode === 'unc') {
+        var mu = state.mosaicMap[it.srcPath]
+        if (mu && mu.ok && mu.label === 'uncensored') delete state.deselectedSet[it.srcPath]
+        else state.deselectedSet[it.srcPath] = true
+      } else if (mode === 'cen') {
+        var mc = state.mosaicMap[it.srcPath]
+        if (mc && mc.ok && mc.label === 'censored') delete state.deselectedSet[it.srcPath]
+        else state.deselectedSet[it.srcPath] = true
+      }
+    }
+    renderPlan()
+    updateRunFoot()
+  })
+
+  $('main').addEventListener('click', async function (e) {
+    if (e.target.closest('input.grp-chk')) { e.stopPropagation(); return }
+    var el = e.target.closest('[data-act="cycle-mosaic"]')
+    if (!el) return
+    e.stopPropagation()
+    var sp = el.getAttribute('data-srcpath')
+    if (!sp) return
+    var cur = state.mosaicMap[sp]
+    var curLabel = cur && cur.ok ? cur.label : ''
+    var next = curLabel === 'uncensored' ? 'censored' : (curLabel === 'censored' ? '' : 'uncensored')
+    await invoke('cmd_mosaic_override', { filePath: sp, label: next }).catch(function () {})
+    if (!next) delete state.mosaicMap[sp]
+    else state.mosaicMap[sp] = { file: sp, ok: true, label: next, manual: true, maxConf: 1, hitFrames: 0, checkedFrames: 0, ms: 0 }
+    if (state.classifyMode !== 'actor') rebuildPlanInPlace()
+    else { renderPlan(); renderMosaicBar(); updateRunFoot() }
+  })
+
+  $('main').addEventListener('change', function (e) {
+    var rowChk = e.target.closest('input.row-chk')
+    if (rowChk) {
+      var sp = rowChk.getAttribute('data-srcpath')
+      if (rowChk.checked) delete state.deselectedSet[sp]
+      else state.deselectedSet[sp] = true
+      var row = rowChk.closest('.row')
+      if (row) row.classList.toggle('unchecked', !rowChk.checked)
+      syncSelectionUI()
+      updateRunFoot()
+      return
+    }
+    var grpChk = e.target.closest('input.grp-chk')
+    if (grpChk) {
+      var gEl = grpChk.closest('details.group')
+      if (!gEl) return
+      var chks = gEl.querySelectorAll('input.row-chk')
+      for (var i = 0; i < chks.length; i++) {
+        var sp2 = chks[i].getAttribute('data-srcpath')
+        chks[i].checked = grpChk.checked
+        if (grpChk.checked) delete state.deselectedSet[sp2]
+        else state.deselectedSet[sp2] = true
+        var r2 = chks[i].closest('.row')
+        if (r2) r2.classList.toggle('unchecked', !grpChk.checked)
+      }
+      syncSelectionUI()
+      updateRunFoot()
+    }
+  })
+
+  $('optOverwrite').addEventListener('change', function () {
+    state.overwrite = this.checked
+    saveConfig()
+    if (state.plan && state.plan.ok) { renderPlan(); renderStats(); updateRunFoot() }
+    else setFoot(this.checked ? '遇到同名文件将安全覆盖' : '遇到同名文件将默认跳过')
+  })
+
+  $('optLog').addEventListener('change', function () {
+    state.writeLog = this.checked
+    saveConfig()
+    setFoot(this.checked ? '执行时会生成操作日志' : '执行时不生成日志')
+  })
+
+  $('srcDir').addEventListener('input', function () { state.srcFiles = []; state.srcDir = this.value.trim() })
+  $('targetRoot').addEventListener('input', function () { state.targetRoot = this.value.trim() })
+
+  // ---------------- Tauri 后端事件 & 原生拖拽 ----------------
+  async function initApp() {
+    if (!invoke) return
+    var cfg = await invoke('cmd_get_config').catch(function () { return null })
+    if (cfg) {
+      state.theme = cfg.theme === 'dark' ? 'dark' : 'light'
+      applyTheme(state.theme)
+      if (cfg.targetRoot && await invoke('cmd_is_dir', { path: cfg.targetRoot })) {
+        state.targetRoot = cfg.targetRoot
+        $('targetRoot').value = cfg.targetRoot
+      }
+      if (cfg.srcDir && await invoke('cmd_is_dir', { path: cfg.srcDir })) {
+        state.srcDir = cfg.srcDir
+        $('srcDir').value = cfg.srcDir
+      }
+      state.overwrite = !!cfg.overwrite
+      $('optOverwrite').checked = state.overwrite
+      state.writeLog = !!cfg.writeLog
+      $('optLog').checked = state.writeLog
+      if (cfg.classifyMode === 'actor' || cfg.classifyMode === 'mosaic' || cfg.classifyMode === 'mosaic_actor') {
+        state.classifyMode = cfg.classifyMode
+      }
+      syncModeSegment()
+      if (cfg.mosaicDirs) {
+        state.mosaicDirs = cfg.mosaicDirs
+        $('dirUnc').value = cfg.mosaicDirs.uncensored || ''
+        $('dirCen').value = cfg.mosaicDirs.censored || ''
+        $('dirSus').value = cfg.mosaicDirs.suspect || ''
+      }
+      if (cfg.tagMode === 'none' || cfg.tagMode === 'both' || cfg.tagMode === 'uncensored') {
+        state.tagMode = cfg.tagMode
+      }
+      $('optTagMode').value = state.tagMode
+    } else {
+      applyTheme('light')
+    }
+
+    var st = await invoke('cmd_mosaic_status').catch(function () { return { available: false, reason: '引擎检查失败' } })
+    state.mosaicStatus = st
+    var pill = $('envPill')
+    if (st && st.available) {
+      pill.textContent = 'AI 检测就绪'
+      pill.className = 'env-pill ok'
+      pill.title = 'ONNX 模型：' + st.modelPath
+    } else {
+      pill.textContent = 'AI 引擎未就绪'
+      pill.className = 'env-pill bad'
+      pill.title = (st && st.reason) || '缺少 ONNX 模型或 FFmpeg'
+    }
+
+    if (listen) {
+      listen('move-progress', function (ev) {
+        var p = ev.payload
+        if (!p) return
+        $('moveProgress').max = Math.max(1, p.total || 1)
+        $('moveProgress').value = p.done || 0
+        setFoot('正在移动 (' + p.done + '/' + p.total + ')：' + (p.currentFile || ''))
+      })
+      listen('mosaic-item', function (ev) {
+        var d = ev.payload
+        if (!d || !d.file) return
+        state.mosaicMap[d.file] = d
+        if (state.classifyMode !== 'actor') rebuildPlanInPlace()
+        else { renderPlan(); renderMosaicBar() }
+      })
+      listen('mosaic-progress', function (ev) {
+        var p = ev.payload
+        if (!p) return
+        $('moveProgress').max = Math.max(1, p.total || 1)
+        $('moveProgress').value = p.done || 0
+        setFoot('正在检测有码/无码 (' + p.done + '/' + p.total + ')：' + (p.currentFile || ''))
+      })
+    }
+
+    if (winApi && typeof winApi.onDragDropEvent === 'function') {
+      winApi.onDragDropEvent(async function (ev) {
+        var p = ev.payload || {}
+        if (p.type === 'enter' || p.type === 'over') {
+          document.body.classList.add('drag-over')
+        } else if (p.type === 'leave') {
+          document.body.classList.remove('drag-over')
+        } else if (p.type === 'drop') {
+          document.body.classList.remove('drag-over')
+          var paths = p.paths || []
+          if (!paths.length) return
+          if (paths.length === 1 && await invoke('cmd_is_dir', { path: paths[0] })) {
+            setSelectedDir(paths[0])
+            doPreview()
+          } else {
+            var validFiles = []
+            for (var i = 0; i < paths.length; i++) {
+              if (await invoke('cmd_is_file', { path: paths[i] })) validFiles.push(paths[i])
+            }
+            if (!validFiles.length) { toast('未检测到有效的视频文件'); return }
+            setSelectedFiles(validFiles)
+            doPreview()
+          }
+        }
+      })
+    }
+
+    if (window !== window.parent) {
+      window.addEventListener('message', async function (ev) {
+        var d = ev.data || {}
+        if (d.type === 'devbox-theme') {
+          state.theme = d.theme === 'dark' ? 'dark' : 'light'
+          applyTheme(state.theme)
+        } else if (d.type === 'devbox-drop' && Array.isArray(d.paths) && d.paths.length) {
+          var paths = d.paths
+          if (paths.length === 1 && await invoke('cmd_is_dir', { path: paths[0] })) {
+            setSelectedDir(paths[0])
+            doPreview()
+          } else {
+            var validFiles = []
+            for (var i = 0; i < paths.length; i++) {
+              if (await invoke('cmd_is_file', { path: paths[i] })) validFiles.push(paths[i])
+            }
+            if (!validFiles.length) { toast('未检测到有效的视频文件'); return }
+            setSelectedFiles(validFiles)
+            doPreview()
+          }
+        }
+      })
+    }
+
+    if (state.srcDir) doPreview()
+  }
+
+  initApp()
+})()
+</script>
+</body>
+</html>
