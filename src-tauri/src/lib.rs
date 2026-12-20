@@ -1,12 +1,16 @@
 mod classify;
+mod concat;
 mod config;
 mod cookie;
 mod hotkey;
 mod http;
 mod local;
 mod parse;
+mod rename;
 mod single_instance;
 mod sources;
+mod storage;
+mod subprocess;
 mod system;
 mod updater;
 
@@ -21,6 +25,7 @@ use local::{es_status, find_existing, EsStatus, FindExistingResult};
 use serde::Serialize;
 use sources::{test_source, SearchManager, SourceTestResult};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 use system::{
@@ -30,6 +35,9 @@ use system::{
 use updater::{check_update, cleanup_old_exe, current_version, download_and_replace_exe, UpdateCheckResult};
 
 struct SingleInstanceState(Mutex<Option<single_instance::SingleInstanceGuard>>);
+
+/// 更新任务进行中标志：同一时刻只允许一个安装任务
+struct UpdateInstallState(AtomicBool);
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -406,8 +414,19 @@ fn read_clipboard_cmd() -> String {
     read_clipboard_text().unwrap_or_default()
 }
 
+/// 有任务进行中时弹出确认；用户在任一个确认框里选了「否」就放弃退出
+fn exit_blocked_by_running_task(app: &AppHandle) -> bool {
+    (concat::is_active(app) && !concat::confirm_exit_while_running())
+        || (classify::is_moving(app) && !classify::confirm_exit_while_moving())
+}
+
 #[tauri::command]
 fn quit_app_cmd(app: AppHandle) {
+    if exit_blocked_by_running_task(&app) {
+        return;
+    }
+    concat::shutdown_active(&app);
+    classify::shutdown_move(&app);
     app.exit(0);
 }
 
@@ -428,10 +447,10 @@ fn source_primary_url(source_id: &str) -> Option<(String, String)> {
 
 /// 从内置 WebView2 验证窗口读取目标站点 Cookie（含 HttpOnly）
 fn read_auth_window_cookie_str(win: &tauri::WebviewWindow, fallback_url: &str) -> Result<(String, String), String> {
-    let cur_url = win
-        .url()
-        .ok()
-        .unwrap_or_else(|| url::Url::parse(fallback_url).unwrap());
+    let cur_url = match win.url().ok() {
+        Some(u) => u,
+        None => url::Url::parse(fallback_url).map_err(|e| format!("来源网址格式无效：{}", e))?,
+    };
     let mut pairs: Vec<String> = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
@@ -664,6 +683,11 @@ fn close_auth_window_cmd(app: AppHandle, source_id: String) -> OpResult {
 }
 
 #[tauri::command]
+fn get_app_version_cmd() -> String {
+    current_version().to_string()
+}
+
+#[tauri::command]
 async fn check_update_cmd() -> Result<UpdateCheckResult, String> {
     Ok(check_update().await)
 }
@@ -673,9 +697,18 @@ async fn install_update_cmd(
     app: AppHandle,
     guard_state: State<'_, SingleInstanceState>,
     hk: State<'_, HotkeyManager>,
+    upd_state: State<'_, UpdateInstallState>,
     download_url: String,
     digest: Option<String>,
 ) -> Result<OpResult, String> {
+    // 同一时刻只允许一个更新任务：重复点击会并发下载并互相覆盖 .new / .old
+    if upd_state.0.swap(true, Ordering::SeqCst) {
+        return Ok(OpResult {
+            ok: false,
+            reason: "已有更新任务正在进行中".to_string(),
+        });
+    }
+
     match download_and_replace_exe(&app, &download_url, digest.as_deref().unwrap_or("")).await {
         Ok(exe_path) => {
             // 释放单实例互斥锁并暂停全局快捷键，确保新进程顺利接管
@@ -686,6 +719,8 @@ async fn install_update_cmd(
 
             let spawn_res = std::process::Command::new(&exe_path).spawn();
             if let Err(e) = spawn_res {
+                // 本进程还要继续运行，放开标志以便重试
+                upd_state.0.store(false, Ordering::SeqCst);
                 return Ok(OpResult {
                     ok: false,
                     reason: format!("已替换程序，但自动重启失败，请手动双击启动：{}", e),
@@ -703,7 +738,10 @@ async fn install_update_cmd(
                 reason: String::new(),
             })
         }
-        Err(reason) => Ok(OpResult { ok: false, reason }),
+        Err(reason) => {
+            upd_state.0.store(false, Ordering::SeqCst);
+            Ok(OpResult { ok: false, reason })
+        }
     }
 }
 
@@ -711,6 +749,8 @@ async fn install_update_cmd(
 pub fn run() {
     // 清理上次热更新残留的 `.old` / `.new`
     cleanup_old_exe();
+    // 清理上次异常退出残留的拼接临时目录（须在任何拼接任务开始之前）
+    concat::cleanup_stale_temp_dirs();
 
     // 单实例防多开：已有实例在托盘/后台运行时，直接唤醒它并退出当前新进程
     let Some(instance_guard) = single_instance::try_acquire() else {
@@ -720,6 +760,8 @@ pub fn run() {
     tauri::Builder::default()
         .manage(SearchManager::default())
         .manage(classify::ClassifyState::default())
+        .manage(concat::ConcatState::default())
+        .manage(rename::RenameState::default())
         .setup(move |app| {
             let cfg = load_config();
 
@@ -729,6 +771,7 @@ pub fn run() {
                 wake_window(&wake_app, "single-instance");
             });
             app.manage(SingleInstanceState(Mutex::new(Some(instance_guard))));
+            app.manage(UpdateInstallState(AtomicBool::new(false)));
 
             // 1. 注册系统托盘
             let show_item = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
@@ -748,7 +791,14 @@ pub fn run() {
                             let _ = win.hide();
                         }
                     }
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        if exit_blocked_by_running_task(app) {
+                            return;
+                        }
+                        concat::shutdown_active(app);
+                        classify::shutdown_move(app);
+                        app.exit(0);
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -786,6 +836,8 @@ pub fn run() {
                     if load_config().close_to_tray {
                         api.prevent_close();
                         let _ = window.hide();
+                    } else if exit_blocked_by_running_task(window.app_handle()) {
+                        api.prevent_close();
                     }
                 }
                 WindowEvent::Destroyed if label.starts_with("auth-") => {
@@ -827,6 +879,7 @@ pub fn run() {
             open_auth_window_cmd,
             capture_auth_cookie_cmd,
             close_auth_window_cmd,
+            get_app_version_cmd,
             check_update_cmd,
             install_update_cmd,
             classify::cmd_get_config,
@@ -837,6 +890,7 @@ pub fn run() {
             classify::cmd_pick_files,
             classify::cmd_analyze,
             classify::cmd_execute,
+            classify::cmd_move_cancel,
             classify::cmd_mosaic_status,
             classify::cmd_mosaic_cached_map,
             classify::cmd_mosaic_override,
@@ -844,7 +898,40 @@ pub fn run() {
             classify::cmd_mosaic_detect_batch,
             classify::cmd_apply_mosaic_tag,
             classify::cmd_open_folder,
+            concat::vc_concat_get_config,
+            concat::vc_concat_set_config,
+            concat::vc_concat_status,
+            concat::vc_concat_list_videos,
+            concat::vc_concat_analyze,
+            concat::vc_concat_check_compat,
+            concat::vc_concat_start,
+            concat::vc_concat_cancel,
+            concat::vc_concat_get_history,
+            concat::vc_concat_delete_history,
+            concat::vc_concat_clear_history,
+            concat::vc_concat_reveal_file,
+            concat::vc_concat_play_file,
+            rename::rename_get_config,
+            rename::rename_set_config,
+            rename::rename_scan,
+            rename::rename_lookup_actors,
+            rename::rename_resolve_batch,
+            rename::rename_execute,
+            rename::rename_cancel,
+            rename::rename_actor_db_get,
+            rename::rename_actor_db_save_entry,
+            rename::rename_actor_db_delete_entry,
+            rename::rename_actor_db_import_file,
+            rename::rename_actor_db_import_conflicts,
+            rename::rename_pick_json_file,
+            rename::rename_open_data_dir,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                concat::shutdown_active(app);
+                classify::shutdown_move(app);
+            }
+        });
 }

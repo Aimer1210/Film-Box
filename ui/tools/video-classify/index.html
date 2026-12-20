@@ -562,9 +562,10 @@
     background: var(--canvas);
     flex-shrink: 0;
   }
-  .prog-wrap.show { display: block; }
+  .prog-wrap.show { display: flex; align-items: center; gap: 10px; }
   .prog-wrap progress {
-    width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
     height: 6px;
     appearance: none;
     border: 0 solid;
@@ -579,6 +580,24 @@
     border-radius: 999px;
     transition: inline-size .2s;
   }
+  .prog-wrap .btn-cancel {
+    display: none;
+    height: 27px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: 1px solid var(--red-bd);
+    background: var(--red-bg);
+    color: var(--red);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: filter .15s;
+    flex-shrink: 0;
+  }
+  .prog-wrap .btn-cancel.show { display: inline-block; }
+  .prog-wrap .btn-cancel:hover:not(:disabled) { filter: brightness(0.95); }
+  .prog-wrap .btn-cancel:disabled { opacity: .45; cursor: not-allowed; }
 
   .empty {
     text-align: center;
@@ -674,6 +693,76 @@
     z-index: 40;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* ---------- Modern Web Guidance: 统一 macOS 风格 Select ---------- */
+  :root {
+    interpolate-size: allow-keywords;
+  }
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 168px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  select:hover { background: var(--head-hover); }
+  select:focus-visible {
+    background: var(--bg);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  select::picker-icon {
+    color: var(--text-3);
+    font-size: 10px;
+    transition: transform .22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  select:open::picker-icon { transform: rotate(180deg); }
+  select::picker(select) {
+    background: var(--bg);
+    color: var(--text-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px;
+    margin-top: 4px;
+    min-width: anchor-size(width);
+    box-shadow: var(--pop-shadow, 0 12px 32px rgba(0, 0, 0, 0.14));
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: display .18s, overlay .18s, opacity .18s ease, transform .18s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-behavior: allow-discrete;
+  }
+  select:open::picker(select) { opacity: 1; transform: translateY(0); }
+  @starting-style {
+    select:open::picker(select) { opacity: 0; transform: translateY(-4px); }
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    color: var(--text-1);
+    background: transparent;
+    cursor: pointer;
+  }
+  select option:hover { background: var(--bg-hover); }
+  select option:checked {
+    font-weight: 600;
+    background: var(--blue-bg);
+    color: var(--primary);
+  }
+  select option::checkmark { color: var(--primary); font-size: 11px; }
+  @media (prefers-reduced-motion: reduce) {
+    select::picker(select),
+    select::picker-icon { transition: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -708,8 +797,9 @@
     <div class="field">
       <label for="srcDir">源视频</label>
       <input id="srcDir" type="text" placeholder="选择文件夹、指定视频文件，或直接拖入窗口">
-      <button type="button" id="btnPickSrc">选文件夹…</button>
       <button type="button" id="btnPickFiles">选文件…</button>
+      <button type="button" id="btnPickSrc">选文件夹…</button>
+      <button type="button" id="btnClearSrc" title="清空已选源视频与当前预览">清空</button>
     </div>
 
     <div class="field">
@@ -736,7 +826,7 @@
     <div class="mosaic-bar" id="mosaicBar" style="display:none">
       <button type="button" class="btn-mini" id="btnDetect" disabled>🔍 检测有码/无码</button>
       <label for="optTagMode" style="font-size:11.5px;color:var(--text-2)">文件名：</label>
-      <select id="optTagMode" title="执行移动时是否给文件名附加 -无码 / -有码 后缀">
+      <select id="optTagMode" name="tagMode" title="执行移动时是否给文件名附加 -无码 / -有码 后缀">
         <option value="none">不改文件名（仅显示结果）</option>
         <option value="uncensored">仅无码加 -无码</option>
         <option value="both">无码/有码都加后缀</option>
@@ -764,6 +854,7 @@
 
 <div class="prog-wrap" id="progWrap">
   <progress id="moveProgress" max="100" value="0" aria-label="文件处理进度"></progress>
+  <button type="button" class="btn-cancel" id="btnMoveCancel" title="停止移动：正在复制的文件会被清理，已移动的不受影响，其余文件留在源目录">取消移动</button>
 </div>
 
 <footer>
@@ -802,6 +893,8 @@
     targetRoot: '',
     plan: null,
     running: false,
+    // 已点「取消移动」、正在等后端收尾
+    moveCancelRequested: false,
     detecting: false,
     overwrite: false,
     writeLog: false,
@@ -811,7 +904,20 @@
     theme: 'light',
     mosaicStatus: { available: false, reason: '正在检查引擎…' },
     mosaicMap: {},
-    deselectedSet: {}
+    deselectedSet: {},
+    // 有原生文件选择框打开时为 true：对话框不阻塞界面，用它挡住重复点击
+    picking: false
+  }
+
+  /** 打开原生选择框期间禁止再次点击其它选择按钮（对话框是非阻塞的，否则会叠开多个） */
+  async function pickWithGuard(fn) {
+    if (state.picking) return null
+    state.picking = true
+    try {
+      return await fn()
+    } finally {
+      state.picking = false
+    }
   }
 
   function applyTheme(theme) {
@@ -842,7 +948,7 @@
 
   function esc(s) {
     return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
   }
 
   var toastTimer = null
@@ -1195,19 +1301,39 @@
     }
   }
 
-  async function rebuildPlanInPlace() {
-    if (!state.plan || !state.plan.ok) return
-    if (!state.srcFiles.length && !state.srcDir) return
-    state.targetRoot = $('targetRoot').value.trim()
-    try {
-      var nextPlan = await invoke('cmd_analyze', { req: buildAnalyzeReq() })
-      if (nextPlan && nextPlan.ok) state.plan = nextPlan
-    } catch (_) {}
-    renderPlan()
-    renderStats()
-    renderMosaicBar()
-    syncMosaicDirsUI()
-    updateRunFoot()
+  // 重新分析进行中时又来了新的触发，只记一个标记，等当前这次结束后再补跑一次：
+  // 检测过程中每个文件都会触发一次，不合并的话会同时跑起几十个扫描
+  var planRebuild = { busy: false, pending: false, promise: null }
+
+  function rebuildPlanInPlace() {
+    if (!state.plan || !state.plan.ok) return Promise.resolve()
+    if (!state.srcFiles.length && !state.srcDir) return Promise.resolve()
+    if (planRebuild.busy) {
+      planRebuild.pending = true
+      return planRebuild.promise || Promise.resolve()
+    }
+    planRebuild.busy = true
+    var run = (async function () {
+      try {
+        do {
+          planRebuild.pending = false
+          state.targetRoot = $('targetRoot').value.trim()
+          var nextPlan = await invoke('cmd_analyze', { req: buildAnalyzeReq() })
+          if (nextPlan && nextPlan.ok) state.plan = nextPlan
+        } while (planRebuild.pending)
+      } catch (_) {
+      } finally {
+        planRebuild.busy = false
+        planRebuild.promise = null
+      }
+      renderPlan()
+      renderStats()
+      renderMosaicBar()
+      syncMosaicDirsUI()
+      updateRunFoot()
+    })()
+    planRebuild.promise = run
+    return run
   }
 
   async function doPreview() {
@@ -1344,15 +1470,19 @@
     })
 
     state.running = true
+    state.moveCancelRequested = false
     $('btnRun').disabled = true
     $('btnPreview').disabled = true
     $('optOverwrite').disabled = true
     $('optLog').disabled = true
     var progWrap = $('progWrap')
     var progEl = $('moveProgress')
+    var btnCancel = $('btnMoveCancel')
     progEl.max = Math.max(1, st.selected)
     progEl.value = 0
     progWrap.classList.add('show')
+    btnCancel.classList.add('show')
+    btnCancel.disabled = false
     setFoot('正在移动文件…')
 
     try {
@@ -1370,16 +1500,13 @@
       $('optOverwrite').disabled = false
       $('optLog').disabled = false
       progWrap.classList.remove('show')
+      btnCancel.classList.remove('show')
 
-      var msg = '完成：移动 ' + res.moved + ' 个'
+      var msg = (res.cancelled ? '已取消：已移动 ' : '完成：移动 ') + res.moved + ' 个'
       if (res.overwritten > 0) msg += '（覆盖 ' + res.overwritten + '）'
       if (res.skipped > 0) msg += '，跳过 ' + res.skipped + ' 个'
       if (res.failed > 0) msg += '，失败 ' + res.failed + ' 个'
-      if (res.failed > 0) {
-        setFoot(msg + '。' + res.errors.map(function (e) { return e.file + '：' + e.message }).join('；'), 'warn')
-      } else {
-        setFoot(msg, 'ok')
-      }
+      if (res.cancelled) msg += '，其余文件仍留在源目录'
       if (state.writeLog && res.logPath) toast('已生成移动日志')
 
       if (state.srcFiles.length) {
@@ -1410,7 +1537,15 @@
         }
       }
 
-      if (res.moved > 0 && window.confirm(msg + '\n\n是否打开目标目录查看？')) {
+      // 刷新列表会经 updateRunFoot 把底栏改回「将移动 N 个文件」，结果提示放在刷新之后再显示，
+      // 否则只要还有剩余文件，「完成 / 已取消」的汇总一出现就被盖掉
+      if (res.failed > 0) {
+        setFoot(msg + '。' + res.errors.map(function (e) { return e.file + '：' + e.message }).join('；'), 'warn')
+      } else {
+        setFoot(msg, res.cancelled ? 'warn' : 'ok')
+      }
+      if (res.cancelled) toast('已取消移动')
+      else if (res.moved > 0 && window.confirm(msg + '\n\n是否打开目标目录查看？')) {
         invoke('cmd_open_folder', { path: plan.targetRoot })
       }
     } catch (err) {
@@ -1420,10 +1555,20 @@
       $('optOverwrite').disabled = false
       $('optLog').disabled = false
       progWrap.classList.remove('show')
+      btnCancel.classList.remove('show')
       setFoot('执行出错：' + String(err), 'warn')
       toast('执行出错')
     }
   }
+
+  // 取消只置一个标志：正在复制的文件由后端在一小块之内停下并清理，之后不再处理剩余文件
+  $('btnMoveCancel').addEventListener('click', function () {
+    if (!state.running || state.moveCancelRequested) return
+    state.moveCancelRequested = true
+    this.disabled = true
+    setFoot('正在取消移动，等当前文件处理完…')
+    invoke('cmd_move_cancel').catch(function () {})
+  })
 
   // ---------------- macOS 无边框窗口控制 ----------------
   if (winApi) {
@@ -1457,38 +1602,82 @@
     if (state.plan && state.plan.ok) rebuildPlanInPlace()
   })
 
-  $('btnPickSrc').addEventListener('click', async function () {
-    var dir = await invoke('cmd_pick_folder', { title: '选择要分类的视频文件夹' })
-    if (dir) { setSelectedDir(dir); doPreview() }
-  })
+    $('btnPickSrc').addEventListener('click', function () {
+      pickWithGuard(function () {
+        return invoke('cmd_pick_folder', { title: '选择要分类的视频文件夹' })
+      }).then(function (dir) {
+        if (dir) { setSelectedDir(dir); doPreview() }
+      })
+    })
 
-  $('btnPickFiles').addEventListener('click', async function () {
-    var list = await invoke('cmd_pick_files', { title: '选择要分类或检测的视频文件' })
-    if (list && list.length) { setSelectedFiles(list); doPreview() }
-  })
+    $('btnPickFiles').addEventListener('click', function () {
+      pickWithGuard(function () {
+        return invoke('cmd_pick_files', { title: '选择要分类或检测的视频文件' })
+      }).then(function (list) {
+        if (list && list.length) { setSelectedFiles(list); doPreview() }
+      })
+    })
 
-  $('btnPickTarget').addEventListener('click', async function () {
-    var dir = await invoke('cmd_pick_folder', { title: '选择分类目标根目录' })
-    if (dir) {
-      $('targetRoot').value = dir
-      state.targetRoot = dir
-      saveConfig()
-      if (state.plan && state.plan.ok) rebuildPlanInPlace()
+    $('btnPickTarget').addEventListener('click', function () {
+      pickWithGuard(function () {
+        return invoke('cmd_pick_folder', { title: '选择分类目标根目录' })
+      }).then(function (dir) {
+        if (dir) {
+          $('targetRoot').value = dir
+          state.targetRoot = dir
+          saveConfig()
+          if (state.plan && state.plan.ok) rebuildPlanInPlace()
+        }
+      })
+    })
+
+  function clearSource() {
+    if (state.detecting || state.running) {
+      toast('当前任务进行中，请先停止后再清空')
+      return
     }
-  })
+    state.srcDir = ''
+    state.srcFiles = []
+    state.plan = null
+    state.deselectedSet = {}
+    state.mosaicMap = {}
+    $('srcDir').value = ''
+    $('stats').style.display = 'none'
+    $('selActions').style.display = 'none'
+    $('mosaicBar').style.display = 'none'
+    $('mosaicDirsRow').classList.remove('show')
+    $('btnDetect').disabled = true
+    $('btnRun').disabled = true
+    $('btnRun').textContent = '执行移动'
+    $('main').innerHTML =
+      '<div class="empty">' +
+      '<span class="big">🗂</span>' +
+      '选择源文件夹或指定视频文件（支持直接把文件/文件夹拖进窗口）<br>' +
+      '点右下角「预览分类」；仅检测有码/无码时目标根目录可留空' +
+      '</div>'
+    setFoot('准备就绪')
+    saveConfig()
+    toast('已清空')
+  }
 
+  $('btnClearSrc').addEventListener('click', clearSource)
   $('btnPreview').addEventListener('click', doPreview)
   $('btnRun').addEventListener('click', doRun)
   $('btnDetect').addEventListener('click', doDetectMosaic)
 
+  var mosaicDirTimer = 0
   function onMosaicDirChange() {
     state.mosaicDirs = {
       uncensored: $('dirUnc').value.trim(),
       censored: $('dirCen').value.trim(),
       suspect: $('dirSus').value.trim()
     }
-    saveConfig()
-    if (state.plan && state.plan.ok && state.classifyMode !== 'actor') rebuildPlanInPlace()
+    // 每敲一个字符都会进来：保存配置和重新分析合并到停顿之后做一次
+    clearTimeout(mosaicDirTimer)
+    mosaicDirTimer = setTimeout(function () {
+      saveConfig()
+      if (state.plan && state.plan.ok && state.classifyMode !== 'actor') rebuildPlanInPlace()
+    }, 250)
   }
   $('dirUnc').addEventListener('input', onMosaicDirChange)
   $('dirCen').addEventListener('input', onMosaicDirChange)
@@ -1587,6 +1776,73 @@
   $('srcDir').addEventListener('input', function () { state.srcFiles = []; state.srcDir = this.value.trim() })
   $('targetRoot').addEventListener('input', function () { state.targetRoot = this.value.trim() })
 
+  // ---------------- 后端事件处理（直接监听与外壳转发共用同一套） ----------------
+  // 同一个后端事件可能既被本页直接 listen 到、又被外壳转发一次，按 (事件名, 文件) 去重
+  var lastItemEvent = { file: '', at: 0 }
+  function onMoveProgress(p) {
+    if (!p) return
+    $('moveProgress').max = Math.max(1, p.total || 1)
+    $('moveProgress').value = p.done || 0
+    // 已请求取消时保留「正在取消」的提示，进度条照常走
+    if (state.moveCancelRequested) return
+    setFoot('正在移动 (' + p.done + '/' + p.total + ')：' + (p.currentFile || ''))
+  }
+  function onMosaicItem(d) {
+    if (!d || !d.file) return
+    var now = Date.now()
+    if (d.file === lastItemEvent.file && now - lastItemEvent.at < 1000) return
+    lastItemEvent = { file: d.file, at: now }
+    state.mosaicMap[d.file] = d
+    if (state.classifyMode !== 'actor') rebuildPlanInPlace()
+    else { renderPlan(); renderMosaicBar() }
+  }
+  function onMosaicProgress(p) {
+    if (!p) return
+    $('moveProgress').max = Math.max(1, p.total || 1)
+    $('moveProgress').value = p.done || 0
+    setFoot('正在检测有码/无码 (' + p.done + '/' + p.total + ')：' + (p.currentFile || ''))
+  }
+
+  /** 拖入的路径：单个文件夹按目录处理，否则筛选出视频文件 */
+  async function handleDroppedPaths(paths) {
+    if (!paths.length) return
+    if (paths.length === 1 && await invoke('cmd_is_dir', { path: paths[0] })) {
+      setSelectedDir(paths[0])
+      doPreview()
+    } else {
+      var validFiles = []
+      for (var i = 0; i < paths.length; i++) {
+        if (await invoke('cmd_is_file', { path: paths[i] })) validFiles.push(paths[i])
+      }
+      if (!validFiles.length) { toast('未检测到有效的视频文件'); return }
+      setSelectedFiles(validFiles)
+      doPreview()
+    }
+  }
+
+  // 外壳消息监听必须同步注册：外壳在 iframe 的 load 事件里就会发来第一条主题消息，
+  // 等到 initApp 的几个 await 之后就错过了，工具页会停在与外壳不一致的主题上
+  if (window !== window.parent) {
+    var SHELL_EVENT_HANDLERS = {
+      'move-progress': onMoveProgress,
+      'mosaic-item': onMosaicItem,
+      'mosaic-progress': onMosaicProgress
+    }
+    window.addEventListener('message', function (ev) {
+      // 只接受同源消息（工具页与外壳同源，iframe 经相对路径加载）
+      if (ev.origin !== window.location.origin) return
+      var d = ev.data || {}
+      if (d.type === 'devbox-theme') {
+        state.theme = d.theme === 'dark' ? 'dark' : 'light'
+        applyTheme(state.theme)
+      } else if (d.type === 'devbox-drop' && Array.isArray(d.paths) && d.paths.length) {
+        handleDroppedPaths(d.paths)
+      } else if (d.type === 'devbox-tauri-event' && SHELL_EVENT_HANDLERS[d.event]) {
+        SHELL_EVENT_HANDLERS[d.event](d.payload)
+      }
+    })
+  }
+
   // ---------------- Tauri 后端事件 & 原生拖拽 ----------------
   async function initApp() {
     if (!invoke) return
@@ -1638,31 +1894,15 @@
     }
 
     if (listen) {
-      listen('move-progress', function (ev) {
-        var p = ev.payload
-        if (!p) return
-        $('moveProgress').max = Math.max(1, p.total || 1)
-        $('moveProgress').value = p.done || 0
-        setFoot('正在移动 (' + p.done + '/' + p.total + ')：' + (p.currentFile || ''))
-      })
-      listen('mosaic-item', function (ev) {
-        var d = ev.payload
-        if (!d || !d.file) return
-        state.mosaicMap[d.file] = d
-        if (state.classifyMode !== 'actor') rebuildPlanInPlace()
-        else { renderPlan(); renderMosaicBar() }
-      })
-      listen('mosaic-progress', function (ev) {
-        var p = ev.payload
-        if (!p) return
-        $('moveProgress').max = Math.max(1, p.total || 1)
-        $('moveProgress').value = p.done || 0
-        setFoot('正在检测有码/无码 (' + p.done + '/' + p.total + ')：' + (p.currentFile || ''))
-      })
+      listen('move-progress', function (ev) { onMoveProgress(ev.payload) })
+      listen('mosaic-item', function (ev) { onMosaicItem(ev.payload) })
+      listen('mosaic-progress', function (ev) { onMosaicProgress(ev.payload) })
     }
 
-    if (winApi && typeof winApi.onDragDropEvent === 'function') {
-      winApi.onDragDropEvent(async function (ev) {
+    if (winApi && typeof winApi.onDragDropEvent === 'function' && window === window.parent) {
+      // 嵌入工具箱时不在这里注册：外壳已经监听了主窗口的拖放事件并经 devbox-drop 转发过来，
+      // 两边都注册会让同一次拖放处理两遍
+      winApi.onDragDropEvent(function (ev) {
         var p = ev.payload || {}
         if (p.type === 'enter' || p.type === 'over') {
           document.body.classList.add('drag-over')
@@ -1670,44 +1910,7 @@
           document.body.classList.remove('drag-over')
         } else if (p.type === 'drop') {
           document.body.classList.remove('drag-over')
-          var paths = p.paths || []
-          if (!paths.length) return
-          if (paths.length === 1 && await invoke('cmd_is_dir', { path: paths[0] })) {
-            setSelectedDir(paths[0])
-            doPreview()
-          } else {
-            var validFiles = []
-            for (var i = 0; i < paths.length; i++) {
-              if (await invoke('cmd_is_file', { path: paths[i] })) validFiles.push(paths[i])
-            }
-            if (!validFiles.length) { toast('未检测到有效的视频文件'); return }
-            setSelectedFiles(validFiles)
-            doPreview()
-          }
-        }
-      })
-    }
-
-    if (window !== window.parent) {
-      window.addEventListener('message', async function (ev) {
-        var d = ev.data || {}
-        if (d.type === 'devbox-theme') {
-          state.theme = d.theme === 'dark' ? 'dark' : 'light'
-          applyTheme(state.theme)
-        } else if (d.type === 'devbox-drop' && Array.isArray(d.paths) && d.paths.length) {
-          var paths = d.paths
-          if (paths.length === 1 && await invoke('cmd_is_dir', { path: paths[0] })) {
-            setSelectedDir(paths[0])
-            doPreview()
-          } else {
-            var validFiles = []
-            for (var i = 0; i < paths.length; i++) {
-              if (await invoke('cmd_is_file', { path: paths[i] })) validFiles.push(paths[i])
-            }
-            if (!validFiles.length) { toast('未检测到有效的视频文件'); return }
-            setSelectedFiles(validFiles)
-            doPreview()
-          }
+          handleDroppedPaths(p.paths || [])
         }
       })
     }

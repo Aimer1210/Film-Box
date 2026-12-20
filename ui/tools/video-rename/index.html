@@ -1,0 +1,1779 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>视频命名</title>
+<style>
+  :root {
+    color-scheme: light;
+    --canvas: #f5f5f7;
+    --bg: #ffffff;
+    --bg-soft: #f2f2f7;
+    --bg-hover: rgba(0, 0, 0, 0.032);
+    --bar-bg: rgba(245, 245, 247, 0.88);
+    --seg-bg: rgba(118, 118, 128, 0.12);
+    --seg-active: #ffffff;
+    --head-bg: #f6f7fa;
+    --head-hover: #eef0f5;
+    --border: rgba(0, 0, 0, 0.10);
+    --card-border: rgba(0, 0, 0, 0.08);
+    --divider: rgba(0, 0, 0, 0.06);
+    --text-1: #1d1d1f;
+    --text-2: #515154;
+    --text-3: #86868b;
+    --primary: #007aff;
+    --primary-hover: #0066d6;
+    --focus-ring: rgba(0, 122, 255, 0.24);
+    --green: #1d8348;
+    --blue-bg: rgba(0, 122, 255, 0.11);
+    --blue-bd: rgba(0, 122, 255, 0.26);
+    --amber: #b45309;
+    --amber-bg: rgba(255, 149, 0, 0.12);
+    --amber-bd: rgba(255, 149, 0, 0.30);
+    --red: #d70015;
+    --red-bg: rgba(255, 59, 48, 0.11);
+    --red-bd: rgba(255, 59, 48, 0.30);
+    --grey-bg: rgba(118, 118, 128, 0.12);
+    --grey-bd: rgba(118, 118, 128, 0.26);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.035);
+    --pop-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+    --scroll-thumb: rgba(0, 0, 0, 0.22);
+    --scroll-track: transparent;
+    --mono: "SF Mono", Consolas, "Cascadia Mono", "Microsoft YaHei", monospace;
+    accent-color: var(--primary);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #1c1c1e;
+    --bg: #2c2c2e;
+    --bg-soft: #242426;
+    --bg-hover: rgba(255, 255, 255, 0.05);
+    --bar-bg: rgba(34, 34, 36, 0.90);
+    --seg-bg: rgba(118, 118, 128, 0.24);
+    --seg-active: #3a3a3c;
+    --head-bg: #323236;
+    --head-hover: #3a3a3f;
+    --border: rgba(255, 255, 255, 0.12);
+    --card-border: rgba(255, 255, 255, 0.09);
+    --divider: rgba(255, 255, 255, 0.07);
+    --text-1: #f5f5f7;
+    --text-2: #aeaeb2;
+    --text-3: #8e8e93;
+    --primary: #0a84ff;
+    --primary-hover: #2492ff;
+    --focus-ring: rgba(10, 132, 255, 0.32);
+    --green: #30d158;
+    --blue-bg: rgba(10, 132, 255, 0.18);
+    --blue-bd: rgba(10, 132, 255, 0.35);
+    --amber: #ff9f0a;
+    --amber-bg: rgba(255, 159, 10, 0.16);
+    --amber-bd: rgba(255, 159, 10, 0.34);
+    --red: #ff453a;
+    --red-bg: rgba(255, 69, 58, 0.16);
+    --red-bd: rgba(255, 69, 58, 0.34);
+    --grey-bg: rgba(118, 118, 128, 0.26);
+    --grey-bd: rgba(118, 118, 128, 0.36);
+    --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    --pop-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+    --scroll-thumb: rgba(255, 255, 255, 0.24);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    color: var(--text-1);
+    background: var(--canvas);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  header.topbar {
+    height: 44px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--bar-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    user-select: none;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: linear-gradient(145deg, #34c759, #00c7be);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    box-shadow: 0 2px 6px rgba(52, 199, 89, 0.28);
+    flex-shrink: 0;
+  }
+  .brand h1 { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+
+  .segmented { display: inline-flex; align-items: center; padding: 2px; border-radius: 9px; background: var(--seg-bg); gap: 2px; }
+  .seg-btn {
+    height: 26px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background .16s, color .16s, box-shadow .16s;
+    white-space: nowrap;
+  }
+  .seg-btn:hover:not(:disabled) { color: var(--text-1); }
+  .seg-btn:disabled { cursor: not-allowed; opacity: .6; }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--seg-active);
+    color: var(--text-1);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+  }
+  .top-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+
+  .controls-wrap { padding: 12px 16px 8px; flex-shrink: 0; }
+  .card {
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    padding: 11px 13px;
+  }
+  .field { display: flex; align-items: center; gap: 8px; }
+  .field label { width: 60px; flex-shrink: 0; font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .field input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--text-1);
+    background: var(--bg-soft);
+    outline: none;
+    font-family: inherit;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .field input[type="text"]:focus { background: var(--bg); border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .field input::placeholder { color: var(--text-3); }
+  .field input:disabled { opacity: .6; }
+  .opts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 12px; color: var(--text-2); }
+  .opt { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; white-space: nowrap; }
+  .opt input { width: 14px; height: 14px; cursor: pointer; }
+  .opt input:disabled { cursor: not-allowed; }
+
+  .notice {
+    display: none;
+    margin: 0 16px 8px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.55;
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-bd);
+    color: var(--amber);
+    flex-shrink: 0;
+  }
+  .notice.show { display: flex; align-items: flex-start; gap: 8px; }
+  .notice span { flex: 1; min-width: 0; }
+
+  main#main { flex: 1; min-height: 0; margin: 0 16px 10px; display: flex; flex-direction: column; }
+
+  .list-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+  }
+  .list-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 7px 12px;
+    background: var(--head-bg);
+    border-bottom: 1px solid var(--divider);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-2);
+    user-select: none;
+  }
+  .list-head .hint { font-size: 11px; font-weight: 400; color: var(--text-3); }
+  .sel-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .kw, .sel {
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text-1);
+    font-size: 11.5px;
+    font-family: inherit;
+    outline: none;
+  }
+  .kw { width: 150px; }
+  .kw:focus, .sel:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .kw:disabled, .sel:disabled { opacity: .6; }
+  .sel { cursor: pointer; }
+  .pill-btn {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .14s, color .14s;
+  }
+  .pill-btn:hover:not(:disabled) { background: var(--head-hover); color: var(--text-1); }
+  .pill-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .pill-btn.accent { border-color: var(--blue-bd); background: var(--blue-bg); color: var(--primary); }
+  .pill-btn.danger:hover:not(:disabled) { background: var(--red-bg); color: var(--red); border-color: var(--red-bd); }
+
+  .tbl-wrap { flex: 1; min-height: 0; overflow: auto; scrollbar-color: var(--scroll-thumb) var(--scroll-track); position: relative; }
+  @supports not (scrollbar-color: auto) {
+    .tbl-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
+    .tbl-wrap::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+    .tbl-wrap::-webkit-scrollbar-track { background: var(--scroll-track); }
+  }
+  table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+  .tbl th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--head-bg);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-2);
+    text-align: left;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--divider);
+    white-space: nowrap;
+    user-select: none;
+  }
+  .tbl th.c-chk, .tbl td.c-chk { width: 34px; padding-left: 12px; }
+  .tbl th.c-kind, .tbl td.c-kind { width: 92px; }
+  .tbl th.c-info, .tbl td.c-info { width: 240px; }
+  .tbl th.c-status, .tbl td.c-status { width: 220px; padding-right: 12px; }
+  .tbl td { padding: 5px 10px; border-bottom: 1px solid var(--divider); vertical-align: middle; }
+  tr.row:hover td { background: var(--bg-hover); }
+  tr.row.st-ok td { opacity: .58; }
+  .row-chk { width: 14px; height: 14px; cursor: pointer; accent-color: var(--primary); }
+  .row-chk:disabled { cursor: default; }
+
+  .badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    line-height: 15px;
+  }
+  .badge.kind { background: var(--grey-bg); color: var(--text-2); border-color: var(--grey-bd); }
+  .badge.dir-tag { background: transparent; color: var(--text-3); border-color: var(--border); font-weight: 500; }
+  .badge.st-ready, .badge.st-edited { background: var(--blue-bg); color: var(--primary); border-color: var(--blue-bd); }
+  .badge.st-need_actor, .badge.st-warning { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-bd); }
+  .badge.st-conflict, .badge.st-invalid { background: var(--red-bg); color: var(--red); border-color: var(--red-bd); }
+  .badge.st-ok, .badge.st-same { background: var(--grey-bg); color: var(--text-3); border-color: var(--grey-bd); }
+
+  .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub { font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+  .sub .dir { font-family: var(--mono); }
+  .new-wrap { display: flex; align-items: center; gap: 4px; }
+  .name-in {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-soft);
+    color: var(--text-1);
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .name-in:focus { background: var(--bg); border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .name-in.edited { border-color: var(--blue-bd); }
+  .name-in.invalid { border-color: var(--red-bd); background: var(--red-bg); }
+  tr.row.st-ok .name-in { color: var(--text-2); }
+  .restore {
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--text-2);
+    cursor: pointer;
+    flex-shrink: 0;
+    font-family: inherit;
+  }
+  .restore:hover { background: var(--head-hover); color: var(--primary); }
+  .err { font-size: 11px; color: var(--red); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .err:empty { display: none; }
+  .info-date { font-size: 11px; color: var(--text-3); font-family: var(--mono); margin-bottom: 2px; }
+  .actor-line { font-size: 11.5px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+  .actor-line.muted { color: var(--text-3); }
+  .actor-ja { font-weight: 600; }
+  .actor-ja.pending { color: var(--amber); }
+  .actor-ja.conflict { color: var(--red); }
+  .zh-in {
+    width: 104px;
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-soft);
+    color: var(--text-1);
+    font-size: 11.5px;
+    font-family: inherit;
+    outline: none;
+  }
+  .zh-in:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .zh-in.wide { width: 220px; height: 26px; font-size: 12px; }
+  .reason { font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .reason:empty { display: none; }
+
+  .empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: var(--text-3);
+    padding: 24px;
+    font-size: 12.5px;
+    line-height: 1.9;
+  }
+  .empty .big { font-size: 32px; display: block; margin-bottom: 8px; opacity: .55; }
+
+  .prog-wrap { display: none; padding: 0 16px 6px; background: var(--canvas); flex-shrink: 0; }
+  .prog-wrap.show { display: block; }
+  .prog-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; font-size: 11.5px; color: var(--text-2); }
+  #progLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prog-pct { flex-shrink: 0; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--primary); }
+  .prog-wrap progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 999px; overflow: clip; background: var(--seg-bg); display: block; }
+  .prog-wrap progress::-webkit-progress-bar { background: transparent; }
+  .prog-wrap progress::-webkit-progress-value { background: var(--primary); border-radius: 999px; transition: inline-size .2s; }
+
+  footer {
+    flex-shrink: 0;
+    padding: 10px 16px;
+    border-top: 1px solid var(--divider);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bar-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+  footer .info { font-size: 12px; color: var(--text-3); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  footer .info.warn { color: var(--red); }
+  footer .info.ok { color: var(--green); }
+  footer .info b { color: var(--text-1); font-weight: 600; }
+  .btn {
+    height: 30px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--text-1);
+    white-space: nowrap;
+    transition: background .15s, transform .1s;
+  }
+  .btn:hover:not(:disabled) { background: var(--head-hover); }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn.primary { background: var(--primary); border-color: transparent; color: #fff; box-shadow: 0 1px 3px rgba(0, 122, 255, 0.30); }
+  .btn.primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn.danger { background: var(--red); border-color: transparent; color: #fff; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 60px;
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(29, 29, 31, .92);
+    color: #fff;
+    font-size: 12px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    box-shadow: var(--pop-shadow);
+    opacity: 0;
+    transition: all .2s;
+    pointer-events: none;
+    max-width: 80%;
+    text-align: center;
+    z-index: 40;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  dialog.dlg {
+    margin: auto;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text-1);
+    box-shadow: var(--pop-shadow);
+    overflow: hidden;
+    width: 780px;
+    max-width: calc(100vw - 32px);
+  }
+  dialog.dlg.narrow { width: 560px; }
+  dialog.dlg::backdrop { background: rgba(0, 0, 0, 0.32); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+  .dlg-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--divider); background: var(--bar-bg); flex-wrap: wrap; }
+  .dlg-head h3 { font-size: 14px; font-weight: 600; }
+  .dlg-head .sub { font-size: 11.5px; color: var(--text-3); }
+  .spacer { flex: 1; }
+  .dlg-body { padding: 14px 16px; max-height: min(64vh, 580px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
+  .dlg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--divider); background: var(--bg-soft); }
+  .dlg-path { flex: 1; min-width: 0; font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+  .dlg-hint { font-size: 11.5px; color: var(--text-3); line-height: 1.55; }
+  .db-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .txt {
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-soft);
+    color: var(--text-1);
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+  }
+  .txt:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .db-sec-title { font-size: 12px; font-weight: 600; color: var(--text-1); margin-top: 2px; }
+  .db-sec-title .sub { font-weight: 400; font-size: 11.5px; color: var(--text-3); }
+  .db-list { display: flex; flex-direction: column; }
+  .db-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--divider); }
+  .db-row:first-child { border-top: none; }
+  .db-ja { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+  .db-cands { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .dlg-empty { padding: 20px 0; text-align: center; font-size: 12px; color: var(--text-3); }
+  .sum-head { font-size: 14px; font-weight: 600; }
+  .sum-list { font-size: 12px; line-height: 1.6; max-height: 280px; overflow-y: auto; font-family: var(--mono); }
+  .sum-list div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sum-list .bad { color: var(--red); }
+  .sum-list .skip { color: var(--amber); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon" aria-hidden="true">✏️</span>
+    <h1>视频命名</h1>
+  </div>
+
+  <div class="segmented" id="modeSegment" role="group" aria-label="识别模式">
+    <button type="button" class="seg-btn" data-mode="auto" aria-pressed="true">自动识别</button>
+    <button type="button" class="seg-btn" data-mode="jav" aria-pressed="false">仅 JAV</button>
+    <button type="button" class="seg-btn" data-mode="fc2" aria-pressed="false">仅 FC2</button>
+  </div>
+
+  <div class="top-right">
+    <button type="button" class="pill-btn" id="btnDb" title="日文原名 → 中文译名的本地译名库">译名库 <span id="dbPill"></span></button>
+    <button type="button" class="pill-btn" id="btnOpenData" title="打开数据目录：配置、译名库与执行日志">数据目录</button>
+  </div>
+</header>
+
+<section class="controls-wrap">
+  <div class="card">
+    <div class="field">
+      <label for="paths">目标路径</label>
+      <input id="paths" type="text" placeholder="选择文件夹或视频文件，或直接拖入窗口；多个路径用 | 分隔">
+      <button type="button" class="btn" id="btnPickFiles">选文件…</button>
+      <button type="button" class="btn" id="btnPickDir">选文件夹…</button>
+      <button type="button" class="btn" id="btnScan">扫描预览</button>
+      <button type="button" class="btn" id="btnClear">清空</button>
+    </div>
+    <div class="opts">
+      <label class="opt" title="选文件夹时继续扫描所有子文件夹；单选视频文件时无效"><input type="checkbox" id="optRecursive">递归子目录</label>
+      <label class="opt" title="子文件夹名带番号时一并规范化改名；单选视频文件或单个番号文件夹时也会同步对应文件夹"><input type="checkbox" id="optRenameDirs">文件夹同步改名</label>
+      <label class="opt" title="仅对 JAV 生效：去掉番号后的 ch / -C / -UC / 4K / AI 等版本标记，建议常勾"><input type="checkbox" id="optStrip">剥离版本标记</label>
+      <label class="opt" title="仅对 FC2 生效：连字幕、种子等非视频文件也按 FC2 规则改名"><input type="checkbox" id="optAllFiles">处理所有文件</label>
+      <label class="opt" title="实际执行改名后，将改名记录追加到数据目录的 rename_log.txt"><input type="checkbox" id="optLog">写执行日志</label>
+    </div>
+  </div>
+</section>
+
+<div class="notice" id="notice">
+  <span id="noticeText"></span>
+  <button type="button" class="pill-btn" id="btnNoticeClose">知道了</button>
+</div>
+
+<main id="main">
+  <div class="list-card">
+    <div class="list-head">
+      <span>改名预览</span>
+      <span class="hint" id="scanHint">扫描是只读的，不会改动任何文件；勾选确认后才执行</span>
+      <span class="sel-actions">
+        <input id="kw" class="kw" type="search" placeholder="过滤关键字" aria-label="过滤关键字">
+        <select id="statusFilter" class="sel" aria-label="按状态筛选">
+          <option value="all">全部状态</option>
+          <option value="ready">待改名</option>
+          <option value="need_actor">缺演员</option>
+          <option value="conflict">冲突</option>
+          <option value="warning">注意</option>
+          <option value="edited">已手改</option>
+          <option value="ok">已合规</option>
+        </select>
+        <label class="opt"><input type="checkbox" id="optShowOk">显示已合规</label>
+        <button type="button" class="pill-btn accent" id="btnLookup" title="对缺演员的 JAV 番号在线查询演员，并按译名库补全">查询缺失演员 <span id="lookupCount"></span></button>
+        <button type="button" class="pill-btn" id="btnSelReady" title="只勾选「待改名 / 已手改」的条目，其余取消勾选">仅勾选待改名</button>
+        <button type="button" class="pill-btn" id="btnSelAll">全选可见</button>
+        <button type="button" class="pill-btn" id="btnSelNone">全不选</button>
+      </span>
+    </div>
+    <div class="tbl-wrap" id="tblWrap">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th class="c-chk"><input type="checkbox" id="chkHead" class="row-chk" aria-label="全选可见" disabled></th>
+            <th class="c-kind">类型</th>
+            <th>原文件名</th>
+            <th>拟改新名（可直接修改）</th>
+            <th class="c-info">发行日期 / 演员</th>
+            <th class="c-status">状态</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="empty" id="empty">
+        <span id="emptyInner"><span class="big">✏️</span>选择文件夹或拖入视频后点击「扫描预览」<br>FC2 统一为 <b>FC2-编号</b>，JAV 统一为 <b>系列-编号-演员名</b>；先预览、可手改，确认后再执行</span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="prog-wrap" id="progWrap">
+  <div class="prog-meta">
+    <span id="progLabel">准备中…</span>
+    <span id="progPct" class="prog-pct"></span>
+  </div>
+  <progress id="progBar" max="100" value="0" aria-label="进度"></progress>
+</div>
+
+<footer>
+  <div class="info" id="footInfo">准备就绪</div>
+  <button type="button" class="btn" id="btnOpenLog" style="display:none">打开日志目录</button>
+  <button type="button" class="btn danger" id="btnCancel" style="display:none">取消</button>
+  <button type="button" class="btn primary" id="btnExec" disabled>执行改名</button>
+</footer>
+
+<dialog id="dbDialog" class="dlg" aria-label="演员译名库">
+  <div class="dlg-head">
+    <h3>演员译名库</h3>
+    <span class="sub" id="dbSub"></span>
+    <span class="spacer"></span>
+    <input id="dbKw" class="kw" type="search" placeholder="搜索日文原名 / 中文译名" aria-label="搜索译名">
+  </div>
+  <div class="dlg-body">
+    <div class="db-tools">
+      <input id="dbNewJa" class="txt" placeholder="日文原名" spellcheck="false">
+      <input id="dbNewZh" class="txt" placeholder="中文译名（自动转简体）" spellcheck="false">
+      <button type="button" class="pill-btn" id="btnDbAdd">添加</button>
+      <span class="spacer"></span>
+      <button type="button" class="pill-btn" id="btnImportMap" title="兼容现有 actor_map.json；同目录若有 actor_conflicts.json 会一并导入，本地已有的条目不被覆盖">导入 actor_map.json…</button>
+      <button type="button" class="pill-btn" id="btnImportConf" title="格式：{ &quot;日文名&quot;: [&quot;候选译名1&quot;, &quot;候选译名2&quot;] }">导入冲突清单…</button>
+    </div>
+    <div class="db-sec-title">冲突演员 <span class="sub" id="dbConfN"></span></div>
+    <div class="dlg-hint">同一日文名有多种译名时不自动裁决：点一个候选（或在输入框里填写）后存入，即写入译名库并移除该冲突。</div>
+    <div id="dbConflicts"></div>
+    <div class="db-sec-title">译名 <span class="sub" id="dbN"></span></div>
+    <div class="db-list" id="dbList"></div>
+  </div>
+  <div class="dlg-foot">
+    <span class="dlg-path" id="dbPath"></span>
+    <button type="button" class="btn" id="btnDbClose">关闭</button>
+  </div>
+</dialog>
+
+<dialog id="sumDialog" class="dlg narrow" aria-label="执行结果">
+  <div class="dlg-head"><h3>执行结果</h3></div>
+  <div class="dlg-body">
+    <div class="sum-head" id="sumHead"></div>
+    <div class="sum-list" id="sumList"></div>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="btn" id="btnSumLog">打开日志目录</button>
+    <button type="button" class="btn primary" id="btnSumClose">关闭</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  if (window !== window.parent) {
+    if (!window.__TAURI__ && window.parent && window.parent.__TAURI__) {
+      window.__TAURI__ = window.parent.__TAURI__
+    }
+  }
+  var tauri = window.__TAURI__ || {}
+  var invoke = tauri.core ? tauri.core.invoke : null
+  var listen = tauri.event ? tauri.event.listen : null
+  var $ = function (id) { return document.getElementById(id) }
+
+  var STATUS_LABEL = {
+    ok: '已合规', same: '无变化', invalid: '非法', conflict: '冲突',
+    edited: '已手改', ready: '待改名', need_actor: '缺演员', warning: '注意'
+  }
+  // 这些状态的条目勾选后才会提交执行（且新名必须与原名不同）
+  var EXECUTABLE = { ready: 1, need_actor: 1, warning: 1, edited: 1 }
+
+  var state = {
+    cfg: null,
+    paths: [],          // 扫描输入的路径
+    roots: [],          // 后端认定的有效路径（执行时做范围校验）
+    items: [],          // 全部条目（含已合规）
+    siblings: {},       // 目录（小写） → { 名字（小写）: true }
+    busy: null,         // null | 'scan' | 'lookup' | 'exec'
+    showOk: false,
+    statusFilter: 'all',
+    kw: '',
+    picking: false,
+    resolved: {},       // code → 解析结果（重新扫描后继续套用）
+    looked: {},         // code → true（已查过，不重复请求）
+    edits: {},          // oldPath → { name, checked }（重新扫描后恢复手改）
+    db: null,
+    dbKw: '',
+    lastLogPath: '',
+    scanned: false,     // 已成功扫描过（之后改选项会自动重扫）
+    scanNote: '',       // 扫描说明的短句，显示在列表标题栏
+    scanDetail: '',     // 扫描说明的全文，鼠标悬停显示
+    scanError: ''       // 最近一次扫描失败的原因；空表示成功
+  }
+  var rowEls = {}
+  var byId = {}
+  var toastTimer = null
+  var cfgSeq = 0        // 配置保存请求的序号：返回可能乱序，只采纳最后一次
+  var EMPTY_HTML = ''
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  }
+  function toast(msg) {
+    var el = $('toast')
+    el.textContent = msg
+    el.classList.add('show')
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(function () { el.classList.remove('show') }, 2600)
+  }
+  function setFoot(text, cls) {
+    var el = $('footInfo')
+    el.innerHTML = text
+    el.title = el.textContent
+    el.className = 'info' + (cls ? ' ' + cls : '')
+  }
+  function fmtSize(n) {
+    if (n >= 1024 * 1024 * 1024) return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB'
+    if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB'
+    return Math.max(1, Math.round(n / 1024)) + ' KB'
+  }
+  // 中文输入法选词的回车不是确认
+  function isImeKey(e) { return e.isComposing || e.keyCode === 229 }
+
+  // 与后端 validate_new_name 对齐，行内实时拦截
+  function nameError(name) {
+    if (!name) return '文件名不能为空'
+    if (name !== name.trim()) return '首尾不能有空格'
+    if (name === '.' || name === '..') return '文件名无效'
+    if (/[. ]$/.test(name)) return '不能以点或空格结尾'
+    if (/[\x00-\x1f\x7f]/.test(name)) return '不能包含控制字符'
+    if (/[\\/:*?"<>|]/.test(name)) return '不能包含 \\ / : * ? " < > |'
+    var stem = name.split('.')[0].replace(/\s+$/, '')
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem)) return '不能使用 Windows 保留设备名'
+    if (name.length > 255) return '文件名过长（最多 255 个字符）'
+    return ''
+  }
+
+  // ---------------- 条目与状态 ----------------
+
+  // 结构性的注意项（多视频文件夹、带文字前缀）查演员也不会改变结论
+  function canResolve(it) { return it.kind === 'jav' && !it.warnKind }
+  function tickable(it) { return !!EXECUTABLE[it.status] && it.newName !== it.oldName }
+  // 复选框只在可执行时显示为勾选（非法 / 冲突 / 无变化的条目即使内部记着勾选也不提交）
+  function shownChecked(it) { return it.checked && tickable(it) }
+
+  function applyResolved(it, res) {
+    var target = res.core + it.ext
+    it.suggested = target
+    if (!it.edited) it.newName = target
+    // 查到的结果与原名相同（本来就是合规写法）：别把「已合规」翻成「待改名」
+    if (!it.edited && it.newName === it.oldName && it.origStatus === 'ok') it.baseStatus = 'ok'
+    else it.baseStatus = res.status
+    it.baseReason = res.reason
+    it.releaseDate = res.releaseDate || ''
+    it.jaActors = res.jaActors || []
+    it.cnActors = res.cnActors || []
+    it.unknownActors = res.unknownActors || []
+    it.conflictOptions = res.conflicts || []
+    it.needsActor = it.jaActors.length > 0 && it.cnActors.length === 0
+    if (!it.chkTouched && !it.edited) it.checked = !!res.checked
+    it.invalid = nameError(it.newName)
+  }
+
+  function wrapItem(raw) {
+    var it = {}
+    for (var k in raw) if (Object.prototype.hasOwnProperty.call(raw, k)) it[k] = raw[k]
+    it.origStatus = raw.status
+    it.baseStatus = raw.preStatus || raw.status
+    // 后端把冲突原因写进了 reason；冲突解除后要显示的是冲突之前的原因
+    it.baseReason = raw.status === 'conflict' ? '' : (raw.reason || '')
+    it.edited = false
+    it.chkTouched = false
+    it.checked = !!raw.checked
+    it.status = ''
+    it.diskNow = false
+    it.dupNow = false
+    // 后端只带扫描阶段已知的演员；查询结果里的清单要先有默认值
+    it.jaActors = it.jaActors || []
+    it.cnActors = it.cnActors || []
+    it.unknownActors = it.unknownActors || []
+    it.conflictOptions = it.conflictOptions || []
+    // 之前查过的演员结果直接套用，不用再请求
+    var res = state.resolved[raw.code]
+    if (res && canResolve(it)) applyResolved(it, res)
+    // 手改缓存：重新扫描后恢复用户改过的名字
+    var cached = state.edits[raw.oldPath]
+    if (cached && cached.name !== raw.oldName) {
+      it.newName = cached.name
+      it.edited = true
+      it.checked = !!cached.checked
+      it.chkTouched = true
+    }
+    it.invalid = nameError(it.newName)
+    return it
+  }
+
+  function targetKey(it) { return it.parentDir.toLowerCase() + '\\' + it.newName.toLowerCase() }
+
+  // 重新计算每条的状态：非法 → 磁盘已存在 / 同批次重名 → 手改 → 扫描给出的基础状态
+  function refreshStatuses() {
+    var counts = {}
+    var i, it
+    for (i = 0; i < state.items.length; i++) {
+      it = state.items[i]
+      if (it.newName !== it.oldName) {
+        var k = targetKey(it)
+        counts[k] = (counts[k] || 0) + 1
+      }
+    }
+    for (i = 0; i < state.items.length; i++) {
+      it = state.items[i]
+      var was = it.status
+      it.diskNow = false
+      it.dupNow = false
+      if (it.newName === it.oldName) {
+        // 与原名相同：手改回原名的标「无变化」；
+        // 缺演员的 JAV 条目保持「缺演员」默认显示（不再藏在「已合规」里），方便直接查询或手改
+        it.status = it.edited ? 'same'
+          : (it.needsActor && canResolve(it) ? 'need_actor' : it.baseStatus)
+      } else {
+        it.invalid = nameError(it.newName)
+        if (it.invalid) {
+          it.status = 'invalid'
+        } else {
+          // 纯大小写改名指向的就是自己，不算「目标已存在」
+          var caseOnly = it.newName.toLowerCase() === it.oldName.toLowerCase()
+          var names = state.siblings[it.parentDir.toLowerCase()]
+          it.diskNow = !caseOnly && !!(names && names[it.newName.toLowerCase()])
+          it.dupNow = counts[targetKey(it)] > 1
+          it.status = it.diskNow || it.dupNow ? 'conflict' : (it.edited ? 'edited' : it.baseStatus)
+        }
+      }
+      it.reason = it.diskNow ? '目标「' + it.newName + '」已存在，未覆盖；可手改新名'
+        : it.dupNow ? '同批次另有条目也改为「' + it.newName + '」，请手改区分'
+        : (it.status === 'need_actor' && !it.baseReason ? '未带演员名：可点「查询缺失演员」补全或直接手改' : it.baseReason)
+      // 冲突解除后恢复默认勾选（用户手动动过勾选的保持不动）
+      if (was === 'conflict' && it.status !== 'conflict' && !it.chkTouched && !it.edited) {
+        it.checked = it.status === 'ready'
+      }
+    }
+  }
+
+  function rememberEdit(it) {
+    if (it.edited) state.edits[it.oldPath] = { name: it.newName, checked: it.checked }
+    else delete state.edits[it.oldPath]
+  }
+
+  function executable() {
+    return state.items.filter(function (it) { return it.checked && tickable(it) })
+  }
+
+  function lookupCodes() {
+    var seen = {}, out = []
+    state.items.forEach(function (it) {
+      if (!it.needsActor || !it.code || !canResolve(it) || state.looked[it.code] || seen[it.code]) return
+      seen[it.code] = true
+      out.push(it.code)
+    })
+    return out
+  }
+
+  // ---------------- 渲染 ----------------
+
+  function visibleItems() {
+    var kw = state.kw.trim().toLowerCase()
+    var f = state.statusFilter
+    return state.items.filter(function (it) {
+      if (it.status === 'ok' && !state.showOk) return false
+      if (f !== 'all' && it.status !== f) return false
+      if (kw) {
+        var hay = (it.oldName + ' ' + it.newName + ' ' + it.code + ' ' + it.reason + ' ' +
+          (it.jaActors || []).join(' ') + ' ' + (it.cnActors || []).join(' ')).toLowerCase()
+        if (hay.indexOf(kw) < 0) return false
+      }
+      return true
+    })
+  }
+
+  // 相对扫描根目录的位置，只用于显示
+  function relDir(it) {
+    var p = it.oldPath
+    for (var i = 0; i < state.roots.length; i++) {
+      var r = state.roots[i]
+      if (p.length > r.length && p.slice(0, r.length).toLowerCase() === r.toLowerCase()) {
+        var rest = p.slice(r.length).replace(/^[\\/]+/, '')
+        var cut = rest.lastIndexOf(it.oldName)
+        return cut > 0 ? rest.slice(0, cut).replace(/[\\/]+$/, '') : ''
+      }
+    }
+    return ''
+  }
+
+  function infoHtml(it) {
+    var h = ''
+    if (it.releaseDate) h += '<div class="info-date">' + esc(it.releaseDate) + '</div>'
+    if (it.cnActors.length) h += '<div class="actor-line" title="中文译名">' + esc(it.cnActors.join(' · ')) + '</div>'
+    it.unknownActors.forEach(function (ja) {
+      h += '<div class="actor-line"><span class="actor-ja pending" title="译名库未收录，暂填日文原名">未收录 ' + esc(ja) + '</span>' +
+        '<input class="zh-in" data-act="zh" data-ja="' + esc(ja) + '" placeholder="中文译名" spellcheck="false">' +
+        '<button type="button" class="pill-btn" data-act="save-actor" data-ja="' + esc(ja) + '" title="写入译名库并更新拟改新名">存入</button></div>'
+    })
+    it.conflictOptions.forEach(function (c) {
+      h += '<div class="actor-line"><span class="actor-ja conflict" title="同一日文名有多种译名，请手动选定">冲突 ' + esc(c.ja) + '</span>'
+      ;(c.candidates || []).forEach(function (z) {
+        h += '<button type="button" class="pill-btn" data-act="pick-cand" data-ja="' + esc(c.ja) + '" data-zh="' + esc(z) + '" title="选定这个译名">' + esc(z) + '</button>'
+      })
+      h += '<input class="zh-in" data-act="zh" data-ja="' + esc(c.ja) + '" placeholder="自定义" spellcheck="false">' +
+        '<button type="button" class="pill-btn" data-act="save-actor" data-ja="' + esc(c.ja) + '">存入</button></div>'
+    })
+    if (it.needsActor && canResolve(it) && !it.cnActors.length && !it.unknownActors.length && !it.conflictOptions.length) {
+      h += '<div class="actor-line muted">未带演员名，可查询补全</div>'
+    }
+    return h || '<span class="actor-line muted">—</span>'
+  }
+
+  function rowHtml(it) {
+    var dir = relDir(it)
+    var canTick = tickable(it)
+    var h = '<tr class="row st-' + it.status + '" data-id="' + esc(it.id) + '">'
+    h += '<td class="c-chk"><input type="checkbox" class="row-chk" data-act="chk" data-id="' + esc(it.id) + '"' +
+      (it.checked && canTick ? ' checked' : '') + (canTick ? '' : ' disabled') + ' aria-label="' + esc('选择 ' + it.oldName) + '"></td>'
+    h += '<td class="c-kind"><span class="badge kind">' + (it.kind === 'fc2' ? 'FC2' : 'JAV') + '</span>'
+    if (it.isDir) h += ' <span class="badge dir-tag">文件夹</span>'
+    h += '</td>'
+    h += '<td><div class="nm" title="' + esc(it.oldPath) + '">' + esc(it.oldName) + '</div>'
+    if (dir || it.size) {
+      h += '<div class="sub">' + (dir ? '<span class="dir">' + esc(dir) + '</span>' : '') +
+        (dir && it.size ? ' · ' : '') + (it.size ? fmtSize(it.size) : '') + '</div>'
+    }
+    h += '</td>'
+    h += '<td><div class="new-wrap">' +
+      '<input class="name-in' + (it.edited ? ' edited' : '') + (it.status === 'invalid' ? ' invalid' : '') + '" data-act="name" data-id="' + esc(it.id) +
+      '" value="' + esc(it.newName) + '" spellcheck="false" autocomplete="off" aria-label="拟改新名">' +
+      '<button type="button" class="restore" data-act="restore" data-id="' + esc(it.id) + '" title="还原建议名"' + (it.edited ? '' : ' hidden') + '>↺</button></div>' +
+      '<div class="err">' + esc(it.status === 'invalid' ? it.invalid : '') + '</div></td>'
+    h += '<td class="c-info">' + infoHtml(it) + '</td>'
+    h += '<td class="c-status"><span class="badge st-badge st-' + it.status + '">' + esc(STATUS_LABEL[it.status] || it.status) + '</span>' +
+      '<div class="reason" title="' + esc(it.reason) + '">' + esc(it.reason) + '</div></td>'
+    return h + '</tr>'
+  }
+
+  function renderTable() {
+    rowEls = {}
+    byId = {}
+    state.items.forEach(function (it) { byId[it.id] = it })
+    var list = visibleItems()
+    var body = $('tbody')
+    var html = []
+    for (var i = 0; i < list.length; i++) html.push(rowHtml(list[i]))
+    body.innerHTML = html.join('')
+    for (var j = 0; j < list.length; j++) rowEls[list[j].id] = body.rows[j]
+    list.forEach(function (it) { it._rs = it.status; it._rc = shownChecked(it) })
+    var empty = $('empty')
+    if (!state.items.length) {
+      empty.style.display = 'flex'
+      var pending = lookupCodes().length
+      $('emptyInner').innerHTML = !state.scanned ? EMPTY_HTML
+        : (state.scanError ? '扫描出错：' + esc(state.scanError) + '<br>请检查路径后重新扫描'
+          : (!state.roots.length ? '没有有效的路径，请检查后重新扫描'
+            : (pending ? '没有需要改名的条目；其中 ' + pending + ' 个番号的名字不带演员<br>可点「查询缺失演员」在线补全后再改名'
+              : '没有扫到需要改名的条目<br>已合规的条目默认不显示，可勾选「显示已合规」查看')))
+    } else if (!list.length) {
+      empty.style.display = 'flex'
+      $('emptyInner').textContent = '没有符合筛选条件的条目'
+    } else {
+      empty.style.display = 'none'
+    }
+    updateSummary()
+  }
+
+  function patchRow(it) {
+    var tr = rowEls[it.id]
+    if (!tr) return
+    var chk = tr.querySelector('input[data-act="chk"]')
+    var inp = tr.querySelector('input[data-act="name"]')
+    chk.disabled = !tickable(it)
+    chk.checked = shownChecked(it)
+    tr.className = 'row st-' + it.status
+    if (inp && inp.value !== it.newName) inp.value = it.newName
+    if (inp) {
+      inp.classList.toggle('invalid', it.status === 'invalid')
+      inp.classList.toggle('edited', it.edited)
+    }
+    var restore = tr.querySelector('button[data-act="restore"]')
+    if (restore) restore.hidden = !it.edited
+    var err = tr.querySelector('.err')
+    if (err) err.textContent = it.status === 'invalid' ? it.invalid : ''
+    var badge = tr.querySelector('.st-badge')
+    if (badge) {
+      badge.className = 'badge st-badge st-' + it.status
+      badge.textContent = STATUS_LABEL[it.status] || it.status
+    }
+    var reason = tr.querySelector('.reason')
+    if (reason) { reason.textContent = it.reason || ''; reason.title = it.reason || '' }
+    it._rs = it.status
+    it._rc = shownChecked(it)
+  }
+
+  // 只重画状态或勾选变了的行（正在编辑的那一行总是重画）：不重建输入框，不打断输入
+  function patchChanged(focus) {
+    for (var i = 0; i < state.items.length; i++) {
+      var it = state.items[i]
+      if (it === focus || it._rs !== it.status || it._rc !== shownChecked(it)) patchRow(it)
+    }
+  }
+
+  function updateSummary() {
+    var list = executable()
+    var files = 0, dirs = 0, conflicts = 0, edited = 0, missing = 0
+    state.items.forEach(function (it) {
+      if (it.status === 'conflict') conflicts++
+      if (it.status === 'edited') edited++
+      if (it.needsActor && canResolve(it) && it.status !== 'ok') missing++
+      if (it.checked && tickable(it)) {
+        if (it.isDir) dirs++; else files++
+      }
+    })
+    var visible = visibleItems()
+    var tick = visible.filter(tickable)
+    var ticked = visible.filter(shownChecked).length
+    var head = $('chkHead')
+    head.disabled = !!state.busy || tick.length === 0
+    head.checked = tick.length > 0 && ticked >= tick.length
+    head.indeterminate = ticked > 0 && ticked < tick.length
+    if (!state.busy) {
+      if (!state.items.length) {
+        if (state.scanError) setFoot('扫描出错：' + esc(state.scanError), 'warn')
+        else setFoot('准备就绪')
+      } else {
+        setFoot('将改名 <b>' + list.length + '</b> 项（文件 <b>' + files + '</b> + 文件夹 <b>' + dirs + '</b>）｜ 冲突 <b>' + conflicts +
+          '</b> ｜ 手改 <b>' + edited + '</b>' + (missing ? ' ｜ 缺演员 <b>' + missing + '</b>' : ''),
+          list.length ? 'ok' : '')
+      }
+    }
+    $('btnExec').disabled = !!state.busy || list.length === 0
+    var codes = lookupCodes()
+    $('lookupCount').textContent = codes.length ? '(' + codes.length + ')' : ''
+    $('btnLookup').disabled = !!state.busy || codes.length === 0
+    var hint = state.items.length
+      ? '共 ' + state.items.length + ' 条' + (state.showOk ? '' : '，显示 ' + visible.length + ' 条（已合规默认隐藏）') +
+        ' · 勾选确认后才执行 · 新名框内回车确认、Esc 还原'
+      : '扫描是只读的，不会改动任何文件；勾选确认后才执行'
+    if (state.scanNote) hint += ' · ' + state.scanNote
+    $('scanHint').textContent = hint
+    $('scanHint').title = state.scanDetail || hint
+  }
+
+  function setAll(checked) {
+    visibleItems().forEach(function (it) {
+      if (!tickable(it)) return
+      it.checked = checked
+      it.chkTouched = true
+      rememberEdit(it)
+    })
+    refreshStatuses()
+    patchChanged(null)
+    updateSummary()
+  }
+
+  // ---------------- 配置 ----------------
+
+  function currentCfg() {
+    return {
+      mode: state.cfg ? state.cfg.mode : 'auto',
+      recursive: $('optRecursive').checked,
+      renameDirs: $('optRenameDirs').checked,
+      stripMarkers: $('optStrip').checked,
+      allFiles: $('optAllFiles').checked,
+      writeLog: $('optLog').checked,
+      lastDir: state.cfg ? state.cfg.lastDir : ''
+    }
+  }
+
+  function syncModeButtons() {
+    var mode = state.cfg ? state.cfg.mode : 'auto'
+    document.querySelectorAll('#modeSegment .seg-btn').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-mode') === mode ? 'true' : 'false')
+    })
+  }
+
+  // 载入配置时回写全部选项；保存后不回写（请求期间用户可能已经改了下一项）
+  function applyCfg(cfg) {
+    state.cfg = cfg
+    syncModeButtons()
+    $('optRecursive').checked = !!cfg.recursive
+    $('optRenameDirs').checked = !!cfg.renameDirs
+    $('optStrip').checked = !!cfg.stripMarkers
+    $('optAllFiles').checked = !!cfg.allFiles
+    $('optLog').checked = !!cfg.writeLog
+  }
+
+  async function saveConfig() {
+    if (!invoke) return
+    // 连续保存时返回可能乱序：只采纳最后一次请求的结果
+    var seq = ++cfgSeq
+    try {
+      var saved = await invoke('rename_set_config', { cfg: currentCfg() })
+      if (saved && seq === cfgSeq) state.cfg = saved
+    } catch (_) {}
+  }
+
+  // 选项会改变扫描结果：已有预览时自动重扫（手改与查到的演员都会保留）
+  function onOptionChanged() {
+    saveConfig()
+    if (state.scanned && state.paths.length && !state.busy) scanPaths(state.paths)
+  }
+
+  // ---------------- 扫描 ----------------
+
+  function setPaths(list) {
+    state.paths = list
+    $('paths').value = list.join(' | ')
+    if (list.length) {
+      state.cfg = state.cfg || {}
+      state.cfg.lastDir = list[0].trim().replace(/[\\/]+$/, '')
+      saveConfig()
+    }
+  }
+
+  function parsePathsInput() {
+    return $('paths').value.split(/\r?\n|\|/).map(function (s) { return s.trim() }).filter(Boolean)
+  }
+
+  // 扫描是只读的。force：执行完成后的自动刷新（此时仍处于 exec 忙碌态）
+  async function scanPaths(paths, force) {
+    if (!invoke || !paths.length) return
+    if (state.busy && !force) return
+    var prevBusy = state.busy
+    if (!prevBusy) {
+      setBusy('scan')
+      setFoot('正在扫描…')
+    }
+    state.scanError = ''
+    try {
+      var cfg = currentCfg()
+      var res = await invoke('rename_scan', { req: { paths: paths, cfg: cfg } })
+      if (!res || !res.ok) throw new Error((res && res.error) || '扫描失败')
+      state.roots = res.roots || []
+      state.siblings = {}
+      ;(res.siblings || []).forEach(function (s) {
+        var set = {}
+        ;(s.names || []).forEach(function (n) { set[n] = true })
+        state.siblings[s.dir.toLowerCase()] = set
+      })
+      state.items = (res.items || []).map(wrapItem)
+      state.scanned = true
+      refreshStatuses()
+      // 扫描说明（无效路径、未处理的散落视频…）显示在列表标题栏，底部始终是改名汇总
+      var okShown = state.items.filter(function (it) { return it.origStatus === 'ok' }).length
+      var notes = [], detail = []
+      if (res.okTotal > okShown) {
+        notes.push('已合规仅列出 ' + okShown + ' 条（共 ' + res.okTotal + '）')
+        detail.push('已合规条目过多，仅列出前 ' + okShown + ' 条（共 ' + res.okTotal + ' 条）')
+      }
+      if (res.skippedDeep) {
+        notes.push('散落视频 ' + res.skippedDeep + ' 个未处理')
+        detail.push(res.skippedDeep + ' 个视频在子目录里但不属于任何番号文件夹，未处理')
+      }
+      if ((res.unreadable || []).length) {
+        notes.push(res.unreadable.length + ' 个目录无法读取')
+        detail.push('无法读取的目录：' + res.unreadable.join('、'))
+      }
+      if ((res.invalid || []).length) {
+        notes.push('无效路径 ' + res.invalid.length + ' 个')
+        detail.push('无效路径：' + res.invalid.join('、'))
+        toast('无效路径：' + res.invalid.slice(0, 3).join('、') + (res.invalid.length > 3 ? ' 等' : ''))
+      }
+      state.scanNote = notes.join(' · ')
+      state.scanDetail = detail.join('\n')
+      renderTable()
+      updateDbCounts(res.actorCount, res.conflictCount)
+      if (res.dataDir) $('btnOpenData').title = '打开数据目录：' + res.dataDir
+    } catch (err) {
+      // 扫描失败就不留旧预览：过期的计划不能被执行（手改有缓存，下次扫描成功会恢复）
+      state.roots = []
+      state.items = []
+      state.siblings = {}
+      state.scanError = String((err && err.message) || err)
+      state.scanNote = '扫描出错'
+      state.scanDetail = state.scanError
+      renderTable()
+      toast('扫描出错：' + state.scanError)
+    } finally {
+      if (!prevBusy) setBusy(null)
+    }
+  }
+
+  // ---------------- 查演员 ----------------
+
+  function showNotice(text) {
+    $('noticeText').textContent = text
+    $('notice').classList.add('show')
+  }
+
+  async function doLookup() {
+    if (!invoke || state.busy) return
+    var codes = lookupCodes()
+    if (!codes.length) { toast('没有需要查询的番号'); return }
+    setBusy('lookup')
+    try {
+      var res = (await invoke('rename_lookup_actors', { codes: codes })) || {}
+      var list = res.items || []
+      list.forEach(function (li) {
+        if (li.ok) {
+          state.looked[li.code] = true
+          return
+        }
+        // 没查到的：原因写到对应行；番号保留为待查，可以重试
+        state.items.forEach(function (it) {
+          if (it.code === li.code && canResolve(it)) it.baseReason = li.reason || '查询失败'
+        })
+      })
+      ;(res.resolved || []).forEach(function (r) { state.resolved[r.code] = r })
+      state.items.forEach(function (it) {
+        var r = state.resolved[it.code]
+        if (r && canResolve(it)) applyResolved(it, r)
+      })
+      refreshStatuses()
+      renderTable()
+      if (res.kind === 'auth' || res.kind === 'nocookie') {
+        // 需要用户去「视频下载」里验证一次：常驻提示条，关掉前一直显示
+        showNotice(res.reason)
+      } else if (res.kind === 'error') {
+        showNotice('在线查询失败：' + (res.reason || ''))
+      } else {
+        $('notice').classList.remove('show')
+        if (res.kind === 'cancelled') {
+          toast('已取消查询')
+        } else {
+          var failed = list.length - list.filter(function (x) { return x.ok }).length
+          toast('已查询 ' + list.length + ' 个番号' + (res.viaProxy ? '（经系统代理）' : '') +
+            (failed ? '，' + failed + ' 个未查到，原因见各行状态' : ''))
+        }
+      }
+    } catch (err) {
+      toast('查询出错：' + String(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // 译名库变动后，把查过的番号重新按译名库解析一遍
+  async function reResolveLooked() {
+    if (!invoke) return
+    var inputs = []
+    Object.keys(state.resolved).forEach(function (code) {
+      var r = state.resolved[code]
+      inputs.push({ code: code, releaseDate: r.releaseDate || '', jaActors: r.jaActors || [] })
+    })
+    if (!inputs.length) return
+    try {
+      var list = await invoke('rename_resolve_batch', { items: inputs })
+      ;(list || []).forEach(function (res) { state.resolved[res.code] = res })
+      state.items.forEach(function (it) {
+        var r = state.resolved[it.code]
+        if (r && canResolve(it)) applyResolved(it, r)
+      })
+      refreshStatuses()
+      renderTable()
+    } catch (err) {
+      toast('更新拟改新名出错：' + String(err))
+    }
+  }
+
+  async function saveEntry(ja, zh) {
+    ja = (ja || '').trim()
+    zh = (zh || '').trim()
+    if (!ja) return false
+    if (!zh) { toast('请先填写中文译名'); return false }
+    try {
+      afterDbChange(await invoke('rename_actor_db_save_entry', { ja: ja, zh: zh }))
+      toast('已存入译名库：' + ja + ' → ' + zh)
+      return true
+    } catch (err) {
+      toast(String(err))
+      return false
+    }
+  }
+
+  // ---------------- 行内编辑 ----------------
+
+  function onNameInput(inp) {
+    var it = byId[inp.getAttribute('data-id')]
+    if (!it) return
+    var v = inp.value
+    it.newName = v
+    it.invalid = nameError(v)
+    it.edited = v !== it.suggested
+    // 改回原名不勾选；手改成合法的新名字视为要改；非法期间不勾选，改合法后自动勾上
+    it.checked = v !== it.oldName && !it.invalid
+    it.chkTouched = true
+    rememberEdit(it)
+    refreshStatuses()
+    patchChanged(it)
+    updateSummary()
+  }
+
+  function restoreItem(it) {
+    if (!it) return
+    it.newName = it.suggested
+    it.edited = false
+    it.invalid = nameError(it.newName)
+    it.chkTouched = false
+    it.checked = it.baseStatus === 'ready' && it.newName !== it.oldName
+    delete state.edits[it.oldPath]
+    refreshStatuses()
+    patchChanged(it)
+    updateSummary()
+  }
+
+  // ---------------- 执行 ----------------
+
+  async function doExecute() {
+    if (!invoke || state.busy) return
+    var list = executable()
+    if (!list.length) { toast('没有勾选可改名的条目'); return }
+    // 同批次重名的最后一道兜底（后端落盘前还会再查一次磁盘）
+    var seen = {}
+    for (var i = 0; i < list.length; i++) {
+      var k = targetKey(list[i])
+      if (seen[k]) { toast('有多个条目会改成同一个名字：' + list[i].newName + '，请先手改区分'); return }
+      seen[k] = true
+    }
+    var files = list.filter(function (it) { return !it.isDir }).length
+    var dirs = list.length - files
+    if (!window.confirm('将改名 ' + list.length + ' 项（文件 ' + files + ' + 文件夹 ' + dirs + '）。\n\n' +
+      '只处理已勾选且名称有变化的条目；目标已存在的会跳过，不会覆盖。确定执行吗？')) return
+    setBusy('exec')
+    try {
+      var res = await invoke('rename_execute', {
+        req: {
+          items: list.map(function (it) { return { id: it.id, oldPath: it.oldPath, newName: it.newName } }),
+          roots: state.roots,
+          cfg: currentCfg()
+        }
+      })
+      if (res && res.ok === false && res.error) {
+        toast(res.error)
+        return
+      }
+      res = res || {}
+      if (res.logPath) state.lastLogPath = res.logPath
+      $('btnOpenLog').style.display = state.lastLogPath ? '' : 'none'
+      // 改成功的不再记手改：同一路径以后出现别的文件时不套用旧名字；失败 / 跳过的保留
+      // 若直接选中的文件、文件夹或其父文件夹被改名，同步更新目标路径后再刷新，避免提示「无效路径」
+      function normPathKey(p) {
+        return String(p || '').replace(/[\\/]+/g, '\\').replace(/\\+$/, '').toLowerCase()
+      }
+      var renamedMap = {}
+      var renamedDirs = []
+      ;(res.items || []).forEach(function (r) {
+        if (r.status === 'ok') {
+          delete state.edits[r.oldPath]
+          if (r.newPath) {
+            var k = normPathKey(r.oldPath)
+            renamedMap[k] = r.newPath
+            var orig = state.items.find(function (it) { return it.id === r.id })
+            if (orig && orig.isDir) {
+              renamedDirs.push({ oldKey: k, oldRaw: r.oldPath, newRaw: r.newPath })
+            }
+          }
+        }
+      })
+      renamedDirs.sort(function (a, b) { return b.oldKey.length - a.oldKey.length })
+      var pathsChanged = false
+      state.paths = state.paths.map(function (p) {
+        var cur = p
+        var exact = renamedMap[normPathKey(cur)]
+        if (exact) cur = exact
+        var curKey = normPathKey(cur)
+        for (var d = 0; d < renamedDirs.length; d++) {
+          var rd = renamedDirs[d]
+          var prefix = rd.oldKey + '\\'
+          if (curKey.indexOf(prefix) === 0) {
+            var normCur = cur.replace(/[\\/]+/g, '\\')
+            var rest = normCur.slice(rd.oldKey.length)
+            cur = rd.newRaw.replace(/[\\/]+$/, '') + rest
+            curKey = normPathKey(cur)
+          }
+        }
+        if (cur !== p) pathsChanged = true
+        return cur
+      })
+      if (pathsChanged) $('paths').value = state.paths.join(' | ')
+      // 自动刷新：改完的变成「已合规」，失败的手改保留
+      await scanPaths(state.paths, true)
+      showSummary(res)
+    } catch (err) {
+      toast('执行出错：' + String(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  function showSummary(res) {
+    var items = res.items || []
+    var bad = items.filter(function (r) { return r.status === 'failed' || r.status === 'skipped' })
+    $('sumHead').textContent = '成功 ' + res.success + ' ｜ 失败 ' + res.failed + ' ｜ 跳过 ' + res.skipped +
+      (res.cancelled ? ' ｜ 已取消' : '') + ' ｜ 残留旧格式 ' + res.residueTotal
+    var h = ''
+    bad.slice(0, 40).forEach(function (r) {
+      var short = r.oldPath.split(/[\\/]/).pop()
+      h += '<div class="' + (r.status === 'failed' ? 'bad' : 'skip') + '" title="' + esc(r.oldPath) + '">[' +
+        (r.status === 'failed' ? '失败' : '跳过') + '] ' + esc(short) + (r.reason ? '：' + esc(r.reason) : '') + '</div>'
+    })
+    ;(res.residue || []).slice(0, 10).forEach(function (r) {
+      h += '<div class="skip" title="' + esc(r.path) + '">[残留] ' + esc(r.path.split(/[\\/]/).pop()) + '：' + esc(r.reason) + '</div>'
+    })
+    if (res.residueTotal > 10) h += '<div class="skip">…另有 ' + (res.residueTotal - 10) + ' 条残留</div>'
+    if (!h) h = '<div>全部按计划完成。</div>'
+    $('sumList').innerHTML = h
+    $('btnSumLog').style.display = res.logPath ? '' : 'none'
+    $('sumDialog').showModal()
+  }
+
+  // ---------------- 译名库弹窗 ----------------
+
+  function updateDbCounts(entries, conflicts) {
+    $('dbPill').textContent = (entries == null ? '-' : entries) + ' 条' + (conflicts ? ' · 冲突 ' + conflicts : '')
+  }
+
+  function renderDb() {
+    var db = state.db || { entries: [], conflicts: [], mapPath: '', conflictsPath: '' }
+    var kw = state.dbKw.trim().toLowerCase()
+    var list = (db.entries || []).filter(function (en) {
+      return !kw || en.ja.toLowerCase().indexOf(kw) >= 0 || en.zh.toLowerCase().indexOf(kw) >= 0
+    })
+    var h = ''
+    list.forEach(function (en) {
+      h += '<div class="db-row" data-ja="' + esc(en.ja) + '"><span class="db-ja" title="' + esc(en.ja) + '">' + esc(en.ja) + '</span>' +
+        '<input class="zh-in wide" data-db="zh" value="' + esc(en.zh) + '" spellcheck="false" aria-label="' + esc(en.ja + ' 的中文译名') + '">' +
+        '<button type="button" class="pill-btn" data-db="save">保存</button>' +
+        '<button type="button" class="pill-btn danger" data-db="del" title="删除这条译名">删除</button></div>'
+    })
+    $('dbList').innerHTML = h || '<div class="dlg-empty">' + (kw ? '没有匹配的译名' : '译名库是空的，可添加或导入') + '</div>'
+    var c = ''
+    ;(db.conflicts || []).forEach(function (cf) {
+      c += '<div class="db-row"><span class="db-ja actor-ja conflict" title="同一日文名有多种译名">' + esc(cf.ja) + '</span><span class="db-cands">'
+      ;(cf.candidates || []).forEach(function (z) {
+        c += '<button type="button" class="pill-btn" data-db="pick" data-ja="' + esc(cf.ja) + '" data-zh="' + esc(z) + '" title="选定这个译名">' + esc(z) + '</button>'
+      })
+      c += '<input class="zh-in" data-db="custom" data-ja="' + esc(cf.ja) + '" placeholder="自定义" spellcheck="false">' +
+        '<button type="button" class="pill-btn" data-db="pick" data-ja="' + esc(cf.ja) + '" title="写入输入框里的译名">存入</button></span></div>'
+    })
+    $('dbConflicts').innerHTML = c || '<div class="dlg-hint">没有冲突演员。</div>'
+    $('dbSub').textContent = (db.entries || []).length + ' 条译名'
+    $('dbN').textContent = list.length + ' / ' + (db.entries || []).length
+    $('dbConfN').textContent = (db.conflicts || []).length ? (db.conflicts || []).length + ' 个' : ''
+    $('dbPath').textContent = db.mapPath || ''
+    $('dbPath').title = (db.mapPath || '') + '\n' + (db.conflictsPath || '')
+    updateDbCounts((db.entries || []).length, (db.conflicts || []).length)
+  }
+
+  function afterDbChange(view) {
+    if (view) state.db = view
+    if ($('dbDialog').open) renderDb()
+    else updateDbCounts(view ? view.entries.length : null, view ? view.conflicts.length : null)
+    reResolveLooked()
+  }
+
+  async function openDb() {
+    if (!invoke) return
+    try {
+      state.db = await invoke('rename_actor_db_get')
+    } catch (err) {
+      toast('读取译名库失败：' + String(err))
+      return
+    }
+    renderDb()
+    if (!$('dbDialog').open) $('dbDialog').showModal()
+  }
+
+  async function importJson(conflictsOnly) {
+    if (!invoke || state.picking) return
+    state.picking = true
+    var path = null
+    try {
+      path = await invoke('rename_pick_json_file', { dir: null })
+    } catch (_) {
+    } finally {
+      state.picking = false
+    }
+    if (!path) return
+    try {
+      var res = await invoke(conflictsOnly ? 'rename_actor_db_import_conflicts' : 'rename_actor_db_import_file', { path: path })
+      if (!res || !res.ok) { toast((res && res.reason) || '导入失败'); return }
+      var c = res.counts || {}
+      toast('导入完成：新增 ' + (c.added || 0) + ' 条，保留本地 ' + (c.kept || 0) + ' 条' +
+        ((c.conflictsAdded || c.conflictsKept) ? '，冲突 新增 ' + c.conflictsAdded + ' / 保留 ' + c.conflictsKept : '') +
+        (c.invalid ? '，无效 ' + c.invalid + ' 条' : ''))
+      afterDbChange(res.view)
+    } catch (err) {
+      toast('导入失败：' + String(err))
+    }
+  }
+
+  // ---------------- 忙碌状态与进度 ----------------
+
+  function setProgress(done, total, label) {
+    var pct = total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 0
+    $('progBar').value = pct
+    $('progPct').textContent = total > 0 ? pct + '%' : ''
+    $('progLabel').textContent = label
+  }
+
+  function setBusy(kind) {
+    state.busy = kind
+    var on = !!kind
+    var cancellable = kind === 'lookup' || kind === 'exec'
+    $('btnCancel').style.display = cancellable ? '' : 'none'
+    $('progWrap').classList.toggle('show', cancellable)
+    ;['btnScan', 'btnPickDir', 'btnPickFiles', 'btnClear', 'btnDb', 'btnOpenData', 'paths'].forEach(function (id) { $(id).disabled = on })
+    document.querySelectorAll('#modeSegment .seg-btn, .opts input, .sel-actions .pill-btn, .sel-actions input, #statusFilter')
+      .forEach(function (el) { el.disabled = on })
+    if (kind === 'exec') {
+      setFoot('正在改名…')
+      setProgress(0, 100, '准备执行…')
+    } else if (kind === 'lookup') {
+      setFoot('正在查询演员…')
+      setProgress(0, 100, '正在连接 JavBus…')
+    }
+    updateSummary()
+  }
+
+  function handleLookupProgress(p) {
+    if (state.busy !== 'lookup' || !p) return
+    setProgress(p.done || 0, p.total || 0, '查询演员 ' + (p.done || 0) + ' / ' + (p.total || 0) + (p.code ? '：' + p.code : ''))
+  }
+
+  function handleExecProgress(p) {
+    if (state.busy !== 'exec' || !p) return
+    setProgress(p.done || 0, p.total || 0, '改名 ' + (p.done || 0) + ' / ' + (p.total || 0) + (p.label ? '：' + p.label.split(/[\\/]/).pop() : ''))
+  }
+
+  // ---------------- 事件绑定 ----------------
+
+  // 原生文件对话框不并发弹出
+  function pickWithGuard(fn) {
+    if (state.picking) return Promise.resolve(null)
+    state.picking = true
+    return fn().finally(function () { state.picking = false })
+  }
+
+  $('modeSegment').addEventListener('click', function (e) {
+    var btn = e.target.closest('.seg-btn')
+    if (!btn || state.busy) return
+    state.cfg = state.cfg || {}
+    state.cfg.mode = btn.getAttribute('data-mode') || 'auto'
+    syncModeButtons()
+    onOptionChanged()
+  })
+  ;['optRecursive', 'optRenameDirs', 'optStrip', 'optAllFiles'].forEach(function (id) {
+    $(id).addEventListener('change', onOptionChanged)
+  })
+  $('optLog').addEventListener('change', saveConfig)
+
+  $('btnPickDir').addEventListener('click', function () {
+    pickWithGuard(function () { return invoke('cmd_pick_folder', { title: '选择要整理的文件夹' }) }).then(function (dir) {
+      if (dir) { setPaths([dir]); scanPaths([dir]) }
+    }).catch(function () {})
+  })
+  $('btnPickFiles').addEventListener('click', function () {
+    pickWithGuard(function () { return invoke('cmd_pick_files', { title: '选择要改名的视频文件' }) }).then(function (list) {
+      if (list && list.length) { setPaths(list); scanPaths(list) }
+    }).catch(function () {})
+  })
+  $('btnScan').addEventListener('click', function () {
+    var paths = parsePathsInput()
+    if (!paths.length) { toast('请先选择或拖入路径'); return }
+    setPaths(paths)
+    scanPaths(paths)
+  })
+  $('paths').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !isImeKey(e)) { e.preventDefault(); $('btnScan').click() }
+  })
+  $('btnClear').addEventListener('click', function () {
+    if (state.busy) return
+    setPaths([])
+    state.scanned = false
+    state.roots = []
+    state.items = []
+    state.siblings = {}
+    state.scanNote = ''
+    state.scanDetail = ''
+    state.scanError = ''
+    // 手改与在线查询结果都是针对上一批文件的，一并清掉
+    state.edits = {}
+    state.resolved = {}
+    state.looked = {}
+    renderTable()
+  })
+
+  $('kw').addEventListener('input', function () {
+    state.kw = this.value
+    renderTable()
+  })
+  $('statusFilter').addEventListener('change', function () {
+    state.statusFilter = this.value
+    if (this.value === 'ok') { state.showOk = true; $('optShowOk').checked = true }
+    renderTable()
+  })
+  $('optShowOk').addEventListener('change', function () {
+    state.showOk = this.checked
+    renderTable()
+  })
+  $('chkHead').addEventListener('change', function () { setAll(this.checked) })
+  $('btnSelAll').addEventListener('click', function () { setAll(true) })
+  $('btnSelNone').addEventListener('click', function () { setAll(false) })
+  $('btnSelReady').addEventListener('click', function () {
+    visibleItems().forEach(function (it) {
+      if (!tickable(it)) return
+      it.checked = it.status === 'ready' || it.status === 'edited'
+      it.chkTouched = true
+      rememberEdit(it)
+    })
+    refreshStatuses()
+    patchChanged(null)
+    updateSummary()
+  })
+  $('btnLookup').addEventListener('click', doLookup)
+  $('btnExec').addEventListener('click', doExecute)
+  $('btnCancel').addEventListener('click', function () {
+    invoke('rename_cancel').catch(function () {})
+    setFoot('正在取消…', 'warn')
+  })
+  $('btnNoticeClose').addEventListener('click', function () { $('notice').classList.remove('show') })
+  $('btnOpenData').addEventListener('click', function () { invoke('rename_open_data_dir').catch(function () {}) })
+  $('btnOpenLog').addEventListener('click', function () { invoke('rename_open_data_dir').catch(function () {}) })
+  $('btnSumLog').addEventListener('click', function () {
+    invoke('rename_open_data_dir').catch(function () {})
+    $('sumDialog').close()
+  })
+  $('btnSumClose').addEventListener('click', function () { $('sumDialog').close() })
+
+  // ---- 表格：事件委托，行内输入框不会被重建 ----
+  var tbody = $('tbody')
+  tbody.addEventListener('change', function (e) {
+    var chk = e.target.closest('input[data-act="chk"]')
+    if (!chk) return
+    var it = byId[chk.getAttribute('data-id')]
+    if (!it) return
+    it.checked = chk.checked
+    it.chkTouched = true
+    rememberEdit(it)
+    patchRow(it)
+    updateSummary()
+  })
+  function nameInputFrom(e) { return e.target.closest ? e.target.closest('input[data-act="name"]') : null }
+  tbody.addEventListener('input', function (e) {
+    if (e.isComposing) return          // 输入法组字过程中的临时文本不校验
+    var inp = nameInputFrom(e)
+    if (inp) onNameInput(inp)
+  })
+  tbody.addEventListener('compositionend', function (e) {
+    var inp = nameInputFrom(e)
+    if (inp) onNameInput(inp)
+  })
+  tbody.addEventListener('keydown', function (e) {
+    var inp = nameInputFrom(e)
+    if (!inp) return
+    if (e.key === 'Enter' && !isImeKey(e)) {
+      e.preventDefault()
+      inp.blur()
+    } else if (e.key === 'Escape' && !isImeKey(e)) {
+      e.preventDefault()
+      restoreItem(byId[inp.getAttribute('data-id')])
+    }
+  })
+  tbody.addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-act]')
+    if (!btn) return
+    var act = btn.getAttribute('data-act')
+    if (act === 'restore') {
+      restoreItem(byId[btn.getAttribute('data-id')])
+    } else if (act === 'save-actor') {
+      var line = btn.closest('.actor-line')
+      var box = line ? line.querySelector('input[data-act="zh"]') : null
+      saveEntry(btn.getAttribute('data-ja'), box ? box.value : '')
+    } else if (act === 'pick-cand') {
+      saveEntry(btn.getAttribute('data-ja'), btn.getAttribute('data-zh'))
+    }
+  })
+
+  // ---- 译名库弹窗 ----
+  var dbDialog = $('dbDialog')
+  $('btnDb').addEventListener('click', openDb)
+  $('btnDbClose').addEventListener('click', function () { dbDialog.close() })
+  dbDialog.addEventListener('click', function (e) {
+    if (e.target === dbDialog) { dbDialog.close(); return }
+    var btn = e.target.closest('button[data-db]')
+    if (!btn) return
+    var act = btn.getAttribute('data-db')
+    var row = btn.closest('.db-row')
+    // 译名行把日文名记在行上，冲突行记在按钮上
+    var ja = (row && row.getAttribute('data-ja')) || btn.getAttribute('data-ja')
+    if (act === 'save' && row) {
+      saveEntry(ja, row.querySelector('input[data-db="zh"]').value)
+    } else if (act === 'del') {
+      if (window.confirm('删除「' + ja + '」的译名？')) {
+        invoke('rename_actor_db_delete_entry', { ja: ja }).then(afterDbChange).catch(function (err) { toast(String(err)) })
+      }
+    } else if (act === 'pick') {
+      var box = row ? row.querySelector('input[data-db="custom"]') : null
+      saveEntry(ja, btn.getAttribute('data-zh') || (box ? box.value : ''))
+    }
+  })
+  $('dbKw').addEventListener('input', function () {
+    state.dbKw = this.value
+    renderDb()
+  })
+  dbDialog.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || isImeKey(e)) return
+    var tgt = e.target
+    if (tgt.id === 'dbNewJa' || tgt.id === 'dbNewZh') { e.preventDefault(); $('btnDbAdd').click() }
+    else if (tgt.getAttribute('data-db') === 'zh') {
+      e.preventDefault()
+      var row = tgt.closest('.db-row')
+      if (row) saveEntry(row.getAttribute('data-ja'), tgt.value)
+    } else if (tgt.getAttribute('data-db') === 'custom' && tgt.value.trim()) {
+      e.preventDefault()
+      saveEntry(tgt.getAttribute('data-ja'), tgt.value)
+    }
+  })
+  $('btnDbAdd').addEventListener('click', function () {
+    if (saveEntry($('dbNewJa').value, $('dbNewZh').value)) {
+      $('dbNewJa').value = ''
+      $('dbNewZh').value = ''
+    }
+  })
+  $('btnImportMap').addEventListener('click', function () { importJson(false) })
+  $('btnImportConf').addEventListener('click', function () { importJson(true) })
+
+  $('sumDialog').addEventListener('click', function (e) {
+    if (e.target === $('sumDialog')) $('sumDialog').close()
+  })
+
+  // ---------------- 主壳消息 ----------------
+  window.addEventListener('message', async function (ev) {
+    // 只接受同源消息（工具页与外壳同源，iframe 经相对路径加载）
+    if (ev.origin !== window.location.origin) return
+    var d = ev.data || {}
+    if (d.type === 'devbox-theme') {
+      if (d.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark')
+      else document.documentElement.removeAttribute('data-theme')
+    } else if (d.type === 'devbox-tauri-event') {
+      if (d.event === 'rename-lookup') handleLookupProgress(d.payload || {})
+      else if (d.event === 'rename-progress') handleExecProgress(d.payload || {})
+    } else if (d.type === 'devbox-drop' && Array.isArray(d.paths) && d.paths.length) {
+      if (!invoke) return
+      if (state.busy) {
+        toast('正在处理中，请等待完成或取消后再拖入')
+        return
+      }
+      setPaths(d.paths)
+      scanPaths(d.paths)
+    }
+  })
+
+  // ---------------- 初始化 ----------------
+  async function init() {
+    if (!invoke) return
+    EMPTY_HTML = $('emptyInner').innerHTML
+    try {
+      applyCfg(await invoke('rename_get_config'))
+    } catch (_) {
+      applyCfg({ mode: 'auto', recursive: true, renameDirs: true, stripMarkers: true, allFiles: false, writeLog: true, lastDir: '' })
+    }
+    var last = state.cfg.lastDir || ''
+    if (last && await invoke('cmd_is_dir', { path: last }).catch(function () { return false })) {
+      state.paths = [last]
+      $('paths').value = last
+    }
+    // 独立打开时直接监听；嵌在工具箱里由外壳转发（WebView2 中 app.emit 只派发给顶层窗口）
+    if (listen && window === window.parent) {
+      listen('rename-lookup', function (ev) { handleLookupProgress(ev.payload || {}) }).catch(function () {})
+      listen('rename-progress', function (ev) { handleExecProgress(ev.payload || {}) }).catch(function () {})
+    }
+    try {
+      var view = await invoke('rename_actor_db_get')
+      state.db = view
+      updateDbCounts(view.entries.length, view.conflicts.length)
+    } catch (_) {}
+    renderTable()
+  }
+
+  init()
+})()
+</script>
+</body>
+</html>

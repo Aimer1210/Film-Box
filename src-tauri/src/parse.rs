@@ -2,8 +2,29 @@ use crate::http::HttpResponse;
 use chrono::{TimeZone, Utc};
 use regex::Regex;
 use serde::Serialize;
+use std::sync::LazyLock;
 
 pub const NON_QUALITY_TAGS: &[&str] = &["相近", "ed2k", "在线"];
+
+// 每条搜索结果都会经过的正则：放到模块级只编译一次，不在每次调用时重新编译
+static RE_LINK_KEY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)btih:([0-9a-z]+)").unwrap());
+static RE_MAGNET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^magnet:\?xt=urn:btih:[0-9a-z]{32,40}(&|$)").unwrap());
+static RE_ED2K: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^ed2k://\|file\|[^|]+\|\d+\|[0-9a-f]{32}\|/?$").unwrap()
+});
+static RE_SIZE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)([\d.]+)\s*(b|kb|kib|mb|mib|gb|gib|tb|tib)?").unwrap());
+static RE_COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").unwrap());
+static RE_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap());
+static RE_WS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
+static RE_4K: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)4k|2160p|uhd").unwrap());
+static RE_1080: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)1080p|fhd").unwrap());
+static RE_SUB: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)中文字幕|中字|字幕|chinese[ ._-]?sub").unwrap());
+static RE_UNC: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)无码|uncensored|破解|流出|leak").unwrap());
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ResultRow {
@@ -178,8 +199,7 @@ pub fn code_regex_rust(code: &str) -> Option<Regex> {
 }
 
 pub fn link_key(link: &str) -> String {
-    let re = Regex::new(r"(?i)btih:([0-9a-z]+)").unwrap();
-    if let Some(cap) = re.captures(link) {
+    if let Some(cap) = RE_LINK_KEY.captures(link) {
         format!("btih:{}", cap[1].to_ascii_lowercase())
     } else {
         link.to_string()
@@ -187,19 +207,16 @@ pub fn link_key(link: &str) -> String {
 }
 
 pub fn valid_magnet(link: &str) -> bool {
-    let re = Regex::new(r"(?i)^magnet:\?xt=urn:btih:[0-9a-z]{32,40}(&|$)").unwrap();
-    re.is_match(link)
+    RE_MAGNET.is_match(link)
 }
 
 pub fn valid_ed2k(link: &str) -> bool {
-    let re = Regex::new(r"(?i)^ed2k://\|file\|[^|]+\|\d+\|[0-9a-f]{32}\|/?$").unwrap();
-    re.is_match(link.trim())
+    RE_ED2K.is_match(link.trim())
 }
 
 pub fn parse_size(text: &str) -> u64 {
     let cleaned = text.replace(',', "");
-    let re = Regex::new(r"(?i)([\d.]+)\s*(b|kb|kib|mb|mib|gb|gib|tb|tib)?").unwrap();
-    let Some(cap) = re.captures(&cleaned) else {
+    let Some(cap) = RE_SIZE.captures(&cleaned) else {
         return 0;
     };
     let n: f64 = match cap[1].parse::<f64>() {
@@ -293,19 +310,16 @@ pub fn decode_entities(s: &str) -> String {
 }
 
 pub fn no_comments(html: &str) -> String {
-    let re = Regex::new(r"(?s)<!--.*?-->").unwrap();
-    re.replace_all(html, "").into_owned()
+    RE_COMMENT.replace_all(html, "").into_owned()
 }
 
 pub fn strip_tags(html: &str) -> String {
-    let re = Regex::new(r"<[^>]*>").unwrap();
-    re.replace_all(html, "").into_owned()
+    RE_TAG.replace_all(html, "").into_owned()
 }
 
 pub fn text_of(html: &str) -> String {
     let decoded = decode_entities(&strip_tags(html));
-    let re_ws = Regex::new(r"\s+").unwrap();
-    re_ws.replace_all(&decoded, " ").trim().to_string()
+    RE_WS.replace_all(&decoded, " ").trim().to_string()
 }
 
 pub fn get_attr(open_tag: &str, name: &str) -> String {
@@ -359,22 +373,18 @@ pub fn restore_cf_emails(html: &str) -> String {
 
 pub fn tags_from_name(name: &str) -> Vec<String> {
     let mut tags = Vec::new();
-    let re_4k = Regex::new(r"(?i)4k|2160p|uhd").unwrap();
-    let re_1080 = Regex::new(r"(?i)1080p|fhd").unwrap();
-    let re_sub = Regex::new(r"(?i)中文字幕|中字|字幕|chinese[ ._-]?sub").unwrap();
-    let re_unc = Regex::new(r"(?i)无码|uncensored|破解|流出|leak").unwrap();
 
-    if re_4k.is_match(name) {
+    if RE_4K.is_match(name) {
         tags.push("4K".to_string());
-    } else if re_1080.is_match(name) {
+    } else if RE_1080.is_match(name) {
         tags.push("1080p".to_string());
     } else if name.contains("高清") {
         tags.push("高清".to_string());
     }
-    if re_sub.is_match(name) {
+    if RE_SUB.is_match(name) {
         tags.push("字幕".to_string());
     }
-    if re_unc.is_match(name) {
+    if RE_UNC.is_match(name) {
         tags.push("无码".to_string());
     }
     tags
@@ -821,7 +831,12 @@ pub fn missav_urls_for_code(configured_url: &str, code: &str) -> (String, String
 }
 
 pub fn parse_html_title(html: &str) -> String {
-    let head = &html[..html.len().min(16000)];
+    // 按字符边界截断：固定字节位置可能落在多字节字符中间，直接切片会 panic
+    let mut end = html.len().min(16000);
+    while !html.is_char_boundary(end) {
+        end -= 1;
+    }
+    let head = &html[..end];
     let re = Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap();
     re.captures(head)
         .map(|c| text_of(&c[1]))
@@ -1015,6 +1030,24 @@ mod tests {
         let sorted = sort_by_mode(&rows, "tags", |x| &x.1, |_| 0);
         let ids: Vec<&str> = sorted.into_iter().map(|x| x.0).collect();
         assert_eq!(ids, vec!["d", "c", "f", "a", "b", "e"]);
+    }
+
+    #[test]
+    fn test_parse_html_title_char_boundary() {
+        // 第 16000 字节恰好落在多字节字符中间（第二个「中」占 15999..16002）：
+        // <title> 在截断点之前，应正常解析且不 panic
+        let mut html = "y".repeat(15979);
+        html.push_str("<title>ok</title>");
+        html.push_str(&"中".repeat(20));
+        assert_eq!(parse_html_title(&html), "ok");
+
+        // 同样切在字符内部，但 <title> 在截断点之后：拿不到标题，返回空串而不是 panic
+        let mut late = "x".repeat(15991);
+        late.push_str("<title>标题</title>");
+        assert_eq!(parse_html_title(&late), "");
+
+        assert_eq!(parse_html_title("<title>abc</title>"), "abc");
+        assert_eq!(parse_html_title(""), "");
     }
 
     #[test]

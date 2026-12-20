@@ -2,7 +2,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const DATA_DIR_NAME: &str = "videodl-tauri";
 const CONFIG_FILE: &str = "config.json";
@@ -420,7 +420,7 @@ pub fn save_marks(updates: Vec<MarkUpdate>) -> Result<HashMap<String, MarkEntry>
         items.truncate(MARKS_MAX);
         map = items.into_iter().collect();
     }
-    atomic_write_json(&marks_file(), &map)?;
+    crate::storage::write_json_atomic(&marks_file(), &map)?;
     Ok(map)
 }
 
@@ -429,17 +429,6 @@ pub fn clear_marks() -> Result<(), String> {
     if file.exists() {
         fs::remove_file(&file).map_err(|e| format!("清空失败：{}", e))?;
     }
-    Ok(())
-}
-
-fn atomic_write_json<T: Serialize>(path: &Path, val: &T) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{}", e))?;
-    }
-    let tmp = path.with_extension("json.tmp");
-    let text = serde_json::to_string_pretty(val).map_err(|e| format!("序列化失败：{}", e))?;
-    fs::write(&tmp, text).map_err(|e| format!("写入失败：{}", e))?;
-    fs::rename(&tmp, path).map_err(|e| format!("保存失败：{}", e))?;
     Ok(())
 }
 
@@ -453,7 +442,7 @@ pub fn load_config() -> AppConfig {
 
 pub fn save_config(cfg: AppConfig) -> Result<AppConfig, String> {
     let norm = normalize_config(Some(cfg));
-    atomic_write_json(&config_file(), &norm)?;
+    crate::storage::write_json_atomic(&config_file(), &norm)?;
     Ok(norm)
 }
 
@@ -510,7 +499,7 @@ pub fn set_secret(name: &str, value: &str) -> Result<PathBuf, String> {
             },
         );
     }
-    atomic_write_json(&file, &all)?;
+    crate::storage::write_json_atomic(&file, &all)?;
     Ok(file)
 }
 

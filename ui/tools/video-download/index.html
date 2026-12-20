@@ -1231,6 +1231,75 @@
   .hstat.miss { background: var(--amber-bg); color: var(--amber); }
   .hstat.mute { background: var(--bg-soft); color: var(--text-3); font-weight: 500; }
   .hacts { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  /* ---------- Modern Web Guidance: 统一 macOS 风格 Select ---------- */
+  :root {
+    interpolate-size: allow-keywords;
+  }
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  select:hover { background: var(--head-hover); }
+  select:focus-visible {
+    background: var(--bg);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  select::picker-icon {
+    color: var(--text-3);
+    font-size: 10px;
+    transition: transform .22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  select:open::picker-icon { transform: rotate(180deg); }
+  select::picker(select) {
+    background: var(--bg);
+    color: var(--text-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px;
+    margin-top: 4px;
+    min-width: anchor-size(width);
+    box-shadow: var(--pop-shadow, 0 12px 32px rgba(0, 0, 0, 0.14));
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: display .18s, overlay .18s, opacity .18s ease, transform .18s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-behavior: allow-discrete;
+  }
+  select:open::picker(select) { opacity: 1; transform: translateY(0); }
+  @starting-style {
+    select:open::picker(select) { opacity: 0; transform: translateY(-4px); }
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    color: var(--text-1);
+    background: transparent;
+    cursor: pointer;
+  }
+  select option:hover { background: var(--bg-hover); }
+  select option:checked {
+    font-weight: 600;
+    background: var(--blue-bg);
+    color: var(--primary);
+  }
+  select option::checkmark { color: var(--primary); font-size: 11px; }
+  @media (prefers-reduced-motion: reduce) {
+    select::picker(select),
+    select::picker-icon { transition: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -1339,6 +1408,8 @@
       window.__TAURI__ = window.parent.__TAURI__
     }
     window.addEventListener('message', function (ev) {
+      // 只接受同源消息（工具页与外壳同源，iframe 经相对路径加载）
+      if (ev.origin !== window.location.origin) return
       var d = ev.data || {}
       if (d.type === 'devbox-theme') {
         if (d.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark')
@@ -1550,7 +1621,7 @@
   function esc(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
   }
 
   function pad(n) { return (n < 10 ? '0' : '') + n }
@@ -2012,6 +2083,11 @@
       r.expanded = false
       run.local[code] = r
       renderResults()
+    }, function (e) {
+      // Everything 不可用等情况：给出失败态，避免列头一直停在「查本地…」
+      if (state.run !== run) return
+      run.local[code] = { ok: false, files: [], reason: String(e) }
+      renderResults()
     })
   }
 
@@ -2182,11 +2258,12 @@
   }
 
   function launchOnlineSearch(run, targetCodes) {
+    // 这几个回调由后端事件驱动，一批事件同一时刻连着到，经 scheduleRenderResults 合并成一帧画一次
     var handle = svc.search(targetCodes, { mode: run.mode || currentMode() }, {
       onProxy: function (info) {
         if (state.run !== run) return
         run.proxy = info
-        renderResults()
+        scheduleRenderResults()
       },
       onState: function (code, id, st) {
         if (state.run !== run) return
@@ -2195,7 +2272,7 @@
           if (/没有启用的来源/.test(st.reason || '')) run.noSources = true
           else run.globalError = st.reason || '搜索失败'
           finishSearch(run)
-          renderResults()
+          scheduleRenderResults()
           return
         }
         var g = run.sources[code] || (run.sources[code] = {})
@@ -2207,20 +2284,20 @@
           // 整批都结束了才把按钮变回「查询」
           if (run.codes.every(function (c) { return run.settled[c] })) finishSearch(run)
         }
-        renderResults()
+        scheduleRenderResults()
       },
       onRows: function (code, id, rows) {
         if (state.run !== run) return
         var g = run.sources[code] || (run.sources[code] = {})
         var gg = g[id] || (g[id] = {})
         gg.rows = rows
-        renderResults()
+        scheduleRenderResults()
       },
       onError: function (e) {
         if (state.run !== run) return
         run.globalError = (e && (e.reason || e.message)) || '搜索出错'
         finishSearch(run)
-        renderResults()
+        scheduleRenderResults()
       }
     })
     run.handle = handle
@@ -2500,6 +2577,18 @@
       html += '<div class="notice">' + esc(run.globalError) + '</div>'
     }
     return html
+  }
+
+  // 后端事件回调里一帧最多重绘一次：一批 search-rows / search-state 同一时刻连着到，
+  // 每个都同步重绘会连续重建结果表。其余调用点跟在用户操作之后，仍然同步画
+  var renderQueued = false
+  function scheduleRenderResults() {
+    if (renderQueued) return
+    renderQueued = true
+    requestAnimationFrame(function () {
+      renderQueued = false
+      renderResults()
+    })
   }
 
   /**

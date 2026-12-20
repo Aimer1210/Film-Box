@@ -10,13 +10,15 @@ use crate::parse::{
 use rand::Rng;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{Mutex, Semaphore};
 
 const AUTH_REASON: &str = "Cookie 已失效，请到「来源」页签重新粘贴";
+/// 保留最近多少次搜索的会话（「加载更多」要靠会话里的翻页状态，不能搜完就删）
+const MAX_SESSIONS: usize = 10;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SearchProxyPayload {
@@ -83,7 +85,13 @@ pub struct CiliPager {
     pub cursor: usize,
     pub rows: Vec<ResultRow>,
     pub seen: HashSet<String>,
+    /// 上一次按任务广播 search-rows 的时刻，同一批里的任务共用
+    last_emit: Arc<Mutex<Instant>>,
 }
+
+/// 详情页逐条完成时广播 search-rows 的最小间隔：每条完成都广播会触发一次整表重渲染，
+/// 几条并发完成时界面连续重绘；不足间隔的更新会随这一批结束时的整体广播一起发出
+const ROWS_EMIT_MIN_INTERVAL: Duration = Duration::from_millis(250);
 
 impl CiliPager {
     fn remaining(&self) -> usize {
@@ -141,6 +149,7 @@ impl CiliPager {
 
             let sem = Arc::new(Semaphore::new(conc));
             let shared_rows = Arc::new(Mutex::new(self.rows.clone()));
+            let last_emit = self.last_emit.clone();
             let mut handles = Vec::new();
 
             for (row_pos, it) in batch_items {
@@ -149,6 +158,7 @@ impl CiliPager {
                 let base = self.base.clone();
                 let referer = referer.clone();
                 let shared_rows = shared_rows.clone();
+                let last_emit = last_emit.clone();
                 let app = self.app.clone();
                 let search_id = self.search_id.clone();
                 let code = self.code.clone();
@@ -199,7 +209,18 @@ impl CiliPager {
                             }
                         }
                     }
-                    if !http.is_cancelled() {
+                    // 节流：距上一次广播不足 ROWS_EMIT_MIN_INTERVAL 就先不发，
+                    // 这一批结束时会整体广播一次，更新不会丢
+                    let due = {
+                        let mut last = last_emit.lock().await;
+                        if last.elapsed() >= ROWS_EMIT_MIN_INTERVAL {
+                            *last = Instant::now();
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    if due && !http.is_cancelled() {
                         let _ = app.emit(
                             "search-rows",
                             SearchRowsPayload {
@@ -281,11 +302,25 @@ pub enum SourceLoader {
 pub struct SearchSession {
     pub cancelled: Arc<AtomicBool>,
     pub loaders: Arc<Mutex<HashMap<String, SourceLoader>>>,
+    /// 创建序号，用于淘汰最旧的会话
+    seq: u64,
+    /// 搜索任务是否仍在运行；运行中的会话不淘汰（取消和翻页都要靠它）
+    running: AtomicBool,
+}
+
+/// 搜索任务结束（含提前返回 / panic）时自动清除会话的运行中标志
+struct RunningGuard(Arc<SearchSession>);
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        self.0.running.store(false, Ordering::Relaxed);
+    }
 }
 
 #[derive(Default)]
 pub struct SearchManager {
     sessions: Mutex<HashMap<String, Arc<SearchSession>>>,
+    next_seq: AtomicU64,
 }
 
 impl SearchManager {
@@ -320,10 +355,24 @@ impl SearchManager {
         let session = Arc::new(SearchSession {
             cancelled: Arc::new(AtomicBool::new(false)),
             loaders: Arc::new(Mutex::new(HashMap::new())),
+            seq: self.next_seq.fetch_add(1, Ordering::Relaxed),
+            running: AtomicBool::new(true),
         });
         {
             let mut map = self.sessions.lock().await;
             map.insert(search_id.clone(), session.clone());
+            // 会话要留给「加载更多」翻页用，不能搜完就删；改为只保留最近若干次搜索
+            while map.len() > MAX_SESSIONS {
+                let oldest_idle = map
+                    .iter()
+                    .filter(|(_, s)| !s.running.load(Ordering::Relaxed))
+                    .min_by_key(|(_, s)| s.seq)
+                    .map(|(id, _)| id.clone());
+                let Some(oldest_idle) = oldest_idle else {
+                    break;
+                };
+                map.remove(&oldest_idle);
+            }
         }
 
         let cfg = load_config();
@@ -331,6 +380,7 @@ impl SearchManager {
         let is_batch = uniq.len() > 1;
 
         tokio::spawn(async move {
+            let _running = RunningGuard(session.clone());
             let proxy_info = detect_system_proxy();
             let _ = app.emit(
                 "search-proxy",
@@ -418,8 +468,11 @@ impl SearchManager {
                         let session = session.clone();
                         let http = http.clone();
                         let mode_for_code = mode_for_src.clone();
+                        // 任务 panic 时要靠这两项把失败状态报给对应的番号 × 来源
+                        let code_label = code.clone();
+                        let source_label = src.id.clone();
 
-                        code_handles.push(tokio::spawn(async move {
+                        let handle = tokio::spawn(async move {
                             let _permit = sem.acquire().await;
                             if session.cancelled.load(Ordering::Relaxed) {
                                 return;
@@ -487,10 +540,24 @@ impl SearchManager {
                                 }
                                 _ => {}
                             }
-                        }));
+                        });
+                        code_handles.push((code_label, source_label, handle));
                     }
-                    for h in code_handles {
-                        let _ = h.await;
+                    for (code_label, source_label, h) in code_handles {
+                        // 任务 panic 时显式上报失败，否则该番号 × 来源会一直停在「搜索中」
+                        if let Err(e) = h.await {
+                            emit_state(
+                                &app,
+                                &search_id,
+                                &code_label,
+                                &source_label,
+                                SourceStatePatch {
+                                    status: Some("failed".to_string()),
+                                    reason: Some(join_error_reason(e)),
+                                    ..Default::default()
+                                },
+                            );
+                        }
                     }
                 }));
             }
@@ -582,6 +649,23 @@ impl SearchManager {
     }
 }
 
+/// 把搜索任务的 JoinError 转成给用户看的原因（带上 panic 信息，便于定位是哪个来源的解析出了问题）
+fn join_error_reason(e: tokio::task::JoinError) -> String {
+    if !e.is_panic() {
+        return "搜索任务被异常终止".to_string();
+    }
+    let payload = e.into_panic();
+    let detail = payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned());
+    let msg = match detail {
+        Some(m) if !m.is_empty() => format!("来源解析异常（{}）", m),
+        _ => "来源解析异常".to_string(),
+    };
+    msg.chars().take(200).collect()
+}
+
 fn emit_state(
     app: &AppHandle,
     search_id: &str,
@@ -610,6 +694,52 @@ fn emit_rows(app: &AppHandle, search_id: &str, code: &str, source_id: &str, rows
             rows,
         },
     );
+}
+
+/// 取地址的主机名（小写）；解析失败返回 None
+fn host_of(raw: &str) -> Option<String> {
+    url::Url::parse(raw)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase()))
+}
+
+/// Cookie 只发给与本来源本次使用的镜像站（`base`）同主机的地址。
+/// 详情页等地址由页面内容拼出，站点被劫持或页面被注入时可能指向别的主机，这时不能带上登录态
+fn cookie_for<'c>(base: &str, url: &'c str, cookie: &'c str) -> Option<&'c str> {
+    if cookie.is_empty() {
+        return None;
+    }
+    match (host_of(base), host_of(url)) {
+        (Some(b), Some(u)) if b == u => Some(cookie),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod cookie_scope_tests {
+    use super::cookie_for;
+
+    #[test]
+    fn same_host_gets_cookie_regardless_of_case() {
+        assert_eq!(
+            cookie_for("https://JavDB.com", "https://javdb.com/v/ABF017", "sid=1"),
+            Some("sid=1")
+        );
+    }
+
+    #[test]
+    fn other_host_or_subdomain_gets_nothing() {
+        // 镜像站之间不是子域关系，互相都不该带
+        assert_eq!(cookie_for("https://javdb.com", "https://evil.example/v/1", "sid=1"), None);
+        assert_eq!(cookie_for("https://javdb.com", "https://a.javdb.com/v/1", "sid=1"), None);
+        assert_eq!(cookie_for("https://javdb.com", "https://javdb.com.evil.example/", "sid=1"), None);
+    }
+
+    #[test]
+    fn empty_cookie_or_unparsable_url_gets_nothing() {
+        assert_eq!(cookie_for("https://javdb.com", "https://javdb.com/", ""), None);
+        assert_eq!(cookie_for("https://javdb.com", "/v/1", "sid=1"), None);
+    }
 }
 
 fn abs_url(base: &str, href: &str) -> String {
@@ -749,6 +879,8 @@ async fn run_cilisousuo(
         cursor: 0,
         rows: Vec::new(),
         seen: HashSet::new(),
+        // 第一条完成时立即广播
+        last_emit: Arc::new(Mutex::new(Instant::now() - ROWS_EMIT_MIN_INTERVAL)),
     }));
 
     let (count, more, remaining) = {
@@ -826,7 +958,7 @@ async fn run_javbus(
         let url = format!("{}/{}", b, urlencoding::encode(code));
         let referer = format!("{}/", b);
         match http
-            .get_with_retry(&url, Some(&cookie), &[("Referer", &referer)], 25000, 1)
+            .get_with_retry(&url, cookie_for(b, &url, &cookie), &[("Referer", &referer)], 25000, 1)
             .await
         {
             Ok(res) => {
@@ -849,7 +981,7 @@ async fn run_javbus(
                 if res.status == 404 {
                     let s_url = format!("{}/search/{}", b, urlencoding::encode(code));
                     match http
-                        .get_with_retry(&s_url, Some(&cookie), &[("Referer", &referer)], 25000, 1)
+                        .get_with_retry(&s_url, cookie_for(b, &s_url, &cookie), &[("Referer", &referer)], 25000, 1)
                         .await
                     {
                         Ok(sres) => {
@@ -904,8 +1036,8 @@ async fn run_javbus(
                             let p_url = format!("{}/{}", b, urlencoding::encode(hit));
                             match http
                                 .get_with_retry(
-                                    &p_url,
-                                    Some(&cookie),
+                                  &p_url,
+                                  cookie_for(b, &p_url, &cookie),
                                     &[("Referer", &referer)],
                                     25000,
                                     1,
@@ -1002,7 +1134,7 @@ async fn run_javbus(
     match http
         .get_with_retry(
             &ajax_url,
-            Some(&cookie),
+            cookie_for(&base, &ajax_url, &cookie),
             &[
                 ("Referer", &referer),
                 ("Accept", "*/*"),
@@ -1183,7 +1315,7 @@ async fn run_ltxlib(
         let url = format!("{}/movie/{}", b, urlencoding::encode(code));
         let referer = format!("{}/", b);
         match http
-            .get_with_retry(&url, Some(&cookie), &[("Referer", &referer)], 25000, 1)
+            .get_with_retry(&url, cookie_for(b, &url, &cookie), &[("Referer", &referer)], 25000, 1)
             .await
         {
             Ok(res) => {
@@ -1390,7 +1522,7 @@ async fn run_javdb(
         let s_url = format!("{}/search?q={}&f=all", b, urlencoding::encode(&search_q));
         let referer = format!("{}/", b);
         match http
-            .get_with_retry(&s_url, Some(&cookie), &[("Referer", &referer)], 20000, 1)
+            .get_with_retry(&s_url, cookie_for(b, &s_url, &cookie), &[("Referer", &referer)], 20000, 1)
             .await
         {
             Ok(res) => {
@@ -1495,7 +1627,7 @@ async fn run_javdb(
     let detail_url = abs_url(&base, &hit.href);
     let referer = format!("{}/search?q={}&f=all", base, urlencoding::encode(&search_q));
     match http
-        .get_with_retry(&detail_url, Some(&cookie), &[("Referer", &referer)], 20000, 1)
+        .get_with_retry(&detail_url, cookie_for(&base, &detail_url, &cookie), &[("Referer", &referer)], 20000, 1)
         .await
     {
         Ok(res) => {

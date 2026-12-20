@@ -99,6 +99,8 @@ async fn run_es(exe: &Path, args: &[&str], timeout_ms: u64) -> Result<Vec<u8>, (
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        // 超时后 future 被丢弃时顺带结束进程，避免留下孤儿 es.exe
+        .kill_on_drop(true)
         .creation_flags(CREATE_NO_WINDOW);
 
     let child = cmd
@@ -239,10 +241,33 @@ pub async fn find_existing(
                 truncated: false,
                 reason,
                 kind,
-            }
+            };
         }
     };
 
+    // 逐个候选文件读元数据 + 读文件头最多上千次，是同步 IO：放进阻塞线程池，不占住异步运行时
+    let code_owned = code.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        filter_local_videos(stdout, &code_owned, min_mb, re_pcre)
+    })
+    .await
+    .unwrap_or_else(|e| FindExistingResult {
+        ok: false,
+        files: vec![],
+        query: String::new(),
+        truncated: false,
+        reason: format!("检查本地文件失败：{}", e),
+        kind: String::new(),
+    })
+}
+
+/// 对 es.exe 的输出做二次筛选：正则重匹配、去重、扩展名 / 体积 / 伪装文件过滤
+fn filter_local_videos(
+    stdout: Vec<u8>,
+    code: &str,
+    min_mb: u64,
+    re_pcre: String,
+) -> FindExistingResult {
     let text = decode_es_output(&stdout);
     let lines: Vec<&str> = text
         .lines()

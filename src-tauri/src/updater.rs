@@ -2,7 +2,7 @@ use crate::http::detect_system_proxy;
 use reqwest::header::{ACCEPT, USER_AGENT};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -11,6 +11,8 @@ use tokio::process::Command;
 
 const GITHUB_REPO: &str = "Aimer1210/Film-Box";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// 解压更新包的最长等待时间（只解两个小文件，正常几秒内完成；超时说明进程卡住了）
+const EXTRACT_TIMEOUT: Duration = Duration::from_secs(300);
 const MIN_EXE_BYTES: u64 = 1_000_000;
 
 pub fn current_version() -> &'static str {
@@ -96,21 +98,49 @@ pub fn is_newer_version(remote: &str, local: &str) -> bool {
     }
 }
 
+/// GitHub Release 资产下载时会跳转到的 CDN 域名
+const RELEASE_CDN_HOSTS: [&str; 2] = [
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+];
+
+/// 更新包只允许来自本项目的 GitHub Release 资产（或其跳转到的 CDN），
+/// 不放行任意仓库的任意文件
 fn is_allowed_download_url(raw: &str) -> bool {
     let Ok(u) = url::Url::parse(raw) else {
         return false;
     };
-    if u.scheme() != "https" {
+    if u.scheme() != "https" || u.port().is_some() {
         return false;
     }
     let Some(host) = u.host_str() else {
         return false;
     };
     let h = host.to_ascii_lowercase();
-    h == "github.com"
-        || h.ends_with(".github.com")
-        || h == "githubusercontent.com"
-        || h.ends_with(".githubusercontent.com")
+    if RELEASE_CDN_HOSTS.contains(&h.as_str()) {
+        return true;
+    }
+    if h != "github.com" {
+        return false;
+    }
+    // 路径必须是 /<owner>/<repo>/releases/download/<tag>/<file>
+    let mut repo_parts = GITHUB_REPO.splitn(2, '/');
+    let (Some(owner), Some(repo)) = (repo_parts.next(), repo_parts.next()) else {
+        return false;
+    };
+    let mut segs = u.path().trim_start_matches('/').split('/');
+    let owner_ok = segs.next().is_some_and(|s| s.eq_ignore_ascii_case(owner));
+    let repo_ok = segs.next().is_some_and(|s| s.eq_ignore_ascii_case(repo));
+    let kind = segs.next();
+    let action = segs.next();
+    let has_tag = segs.next().is_some_and(|t| !t.is_empty());
+    let has_file = segs.next().is_some_and(|f| !f.is_empty());
+    owner_ok
+        && repo_ok
+        && kind == Some("releases")
+        && action == Some("download")
+        && has_tag
+        && has_file
 }
 
 fn build_client(timeout_secs: u64) -> Result<(reqwest::Client, bool), String> {
@@ -337,50 +367,134 @@ fn ps_single_quote(p: &Path) -> String {
     format!("'{}'", p.to_string_lossy().replace('\'', "''"))
 }
 
-/// 校验 SHA256（若 GitHub 提供了 digest）并利用 Windows 原生 Expand-Archive 解压 ZIP
+/// 把 GitHub 资产的 digest 字段规范化为 64 位小写十六进制；格式不合法返回 None
+fn normalize_digest(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let body = trimmed
+        .strip_prefix("sha256:")
+        .or_else(|| trimmed.strip_prefix("SHA256:"))
+        .unwrap_or(trimmed);
+    let hex = body.trim().to_ascii_lowercase();
+    let is_sha256_hex =
+        hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    is_sha256_hex.then_some(hex)
+}
+
+fn to_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+/// 计算文件的 SHA-256（小写十六进制）
+fn sha256_file(path: &Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let mut f = fs::File::open(path).map_err(|e| format!("读取更新包失败：{}", e))?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = f
+            .read(&mut buf)
+            .map_err(|e| format!("读取更新包失败：{}", e))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(to_hex(hasher.finalize().as_slice()))
+}
+
+/// 校验更新包的 SHA256，然后只解出需要替换的文件
 async fn verify_and_extract_zip(
     zip_path: &Path,
     extract_dir: &Path,
-    expected_digest: &str,
+    expected_hex: &str,
 ) -> Result<(), String> {
-    let expected_hex = expected_digest
-        .trim()
-        .strip_prefix("sha256:")
-        .or_else(|| expected_digest.trim().strip_prefix("SHA256:"))
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
-
-    let mut script = String::from("$ErrorActionPreference = 'Stop'; ");
-    if !expected_hex.is_empty() {
-        script.push_str(&format!(
-            "$h = (Get-FileHash -LiteralPath {} -Algorithm SHA256).Hash.ToLower(); if ($h -ne '{}') {{ throw \"SHA256 校验失败: $h\" }}; ",
-            ps_single_quote(zip_path),
-            expected_hex
+    // 哈希在 Rust 内计算并比对，校验值不再进入 PowerShell 脚本
+    let zip = zip_path.to_path_buf();
+    let actual_hex = tauri::async_runtime::spawn_blocking(move || sha256_file(&zip))
+        .await
+        .map_err(|e| format!("校验更新包失败：{}", e))??;
+    if actual_hex != expected_hex {
+        return Err(format!(
+            "SHA256 校验失败：期望 {}，实际 {}",
+            expected_hex, actual_hex
         ));
     }
-    script.push_str(&format!(
-        "Expand-Archive -LiteralPath {} -DestinationPath {} -Force",
-        ps_single_quote(zip_path),
-        ps_single_quote(extract_dir)
-    ));
 
-    let out = Command::new("powershell.exe")
+    extract_update_zip(zip_path, extract_dir).await
+}
+
+/// 只从更新包里取出要替换的两个文件：主程序（优先 FilmBox.exe，否则包内顶层的第一个 .exe）
+/// 和 bin/es.exe。ffmpeg、模型、onnxruntime 不随主程序更新，不再解出来，几秒即可完成
+///
+/// 脚本里不含格式占位符：PowerShell 的花括号与 `format!` 的写法冲突，路径用占位单词替换进去
+const EXTRACT_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop';
+Add-Type -AssemblyName System.IO.Compression.FileSystem;
+$dest = __DEST__;
+$zip = [IO.Compression.ZipFile]::OpenRead(__ZIP__);
+try {
+  $main = $null;
+  foreach ($e in $zip.Entries) {
+    $n = $e.FullName.Replace('\', '/');
+    if ($n -ieq 'FilmBox.exe') { $main = $e; break }
+  }
+  if (-not $main) {
+    foreach ($e in $zip.Entries) {
+      $n = $e.FullName.Replace('\', '/');
+      if ($n -notmatch '/' -and $n -like '*.exe') { $main = $e; break }
+    }
+  }
+  if (-not $main) { throw 'update package has no FilmBox.exe' }
+  [IO.Compression.ZipFileExtensions]::ExtractToFile($main, (Join-Path $dest 'FilmBox.exe'), $true);
+  foreach ($e in $zip.Entries) {
+    $n = $e.FullName.Replace('\', '/');
+    if ($n -ieq 'bin/es.exe') {
+      $bin = Join-Path $dest 'bin';
+      [void](New-Item -ItemType Directory -Force -Path $bin);
+      [IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $bin 'es.exe'), $true);
+      break
+    }
+  }
+} finally { $zip.Dispose() }
+"#;
+
+fn build_extract_script(zip_path: &Path, extract_dir: &Path) -> String {
+    // 两个路径都以单引号字面量写入脚本（内部单引号已 doubled）
+    EXTRACT_SCRIPT
+        .replace("__DEST__", &ps_single_quote(extract_dir))
+        .replace("__ZIP__", &ps_single_quote(zip_path))
+}
+
+/// 解压更新包。超过 EXTRACT_TIMEOUT 仍未结束则终止 powershell（future 被丢弃时 kill_on_drop 生效）
+async fn extract_update_zip(zip_path: &Path, extract_dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(extract_dir).map_err(|e| format!("创建解压目录失败：{}", e))?;
+    let script = build_extract_script(zip_path, extract_dir);
+    let run = Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .kill_on_drop(true)
         .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .await
-        .map_err(|e| format!("无法调用解压工具：{}", e))?;
+        .output();
+    let out = match tokio::time::timeout(EXTRACT_TIMEOUT, run).await {
+        Ok(Ok(out)) => out,
+        Ok(Err(e)) => return Err(format!("无法调用解压工具：{}", e)),
+        Err(_) => return Err("解压更新包超时，已终止".to_string()),
+    };
 
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         return Err(if err.is_empty() {
-            "校验或解压更新包失败".to_string()
+            "解压更新包失败".to_string()
         } else {
-            format!("校验或解压失败：{}", err.chars().take(200).collect::<String>())
+            format!("解压更新包失败：{}", err.chars().take(200).collect::<String>())
         });
     }
     Ok(())
@@ -414,8 +528,14 @@ pub async fn download_and_replace_exe(
     expected_digest: &str,
 ) -> Result<PathBuf, String> {
     if !is_allowed_download_url(download_url) {
-        return Err("更新包地址无效（仅允许从 GitHub 官方地址下载）".to_string());
+        return Err("更新包地址无效（仅允许从本项目的 GitHub Release 下载）".to_string());
     }
+    // 校验值必须存在且为合法的 SHA-256：缺失或格式不对一律拒绝更新，不再静默跳过校验
+    let Some(expected_hex) = normalize_digest(expected_digest) else {
+        return Err(
+            "GitHub 没有提供有效的 SHA256 校验值，已取消更新（请稍后重试或手动下载）".to_string(),
+        );
+    };
 
     let cur_exe = std::env::current_exe().map_err(|e| format!("无法获取当前程序路径：{}", e))?;
     let cur_dir = cur_exe
@@ -483,13 +603,9 @@ pub async fn download_and_replace_exe(
         "verifying",
         total,
         total,
-        if expected_digest.is_empty() {
-            "正在解压更新包…"
-        } else {
-            "正在校验 SHA256 并解压更新包…"
-        },
+        "正在校验 SHA256 并解压更新包…",
     );
-    if let Err(e) = verify_and_extract_zip(&zip_path, &extract_dir, expected_digest).await {
+    if let Err(e) = verify_and_extract_zip(&zip_path, &extract_dir, &expected_hex).await {
         let _ = fs::remove_dir_all(&work_dir);
         return Err(e);
     }
@@ -564,13 +680,120 @@ mod tests {
 
     #[test]
     fn test_allowed_download_url() {
+        // 本仓库的 Release 资产及其 CDN 可以
         assert!(is_allowed_download_url(
-            "https://github.com/Aimer1210/film-download/releases/download/v1.2.0/film-download-v1.2.0-windows-x64.zip"
+            "https://github.com/Aimer1210/Film-Box/releases/download/v1.1.0/FilmBox-v1.1.0-windows-x64.zip"
         ));
         assert!(is_allowed_download_url(
-            "https://objects.githubusercontent.com/github-production-release-asset/test.zip"
+            "https://github.com/aimer1210/film-box/releases/download/v1.1.0/a.zip"
         ));
-        assert!(!is_allowed_download_url("http://github.com/a.zip"));
+        assert!(is_allowed_download_url(
+            "https://objects.githubusercontent.com/github-production-release-asset/1/a.zip"
+        ));
+        assert!(is_allowed_download_url(
+            "https://release-assets.githubusercontent.com/github-production-release-asset/1/a.zip"
+        ));
+        // 非 https、非本仓库、非 Release 下载路径、带端口的都不行
+        assert!(!is_allowed_download_url(
+            "http://github.com/Aimer1210/Film-Box/releases/download/v1.1.0/a.zip"
+        ));
         assert!(!is_allowed_download_url("https://evil.com/a.zip"));
+        assert!(!is_allowed_download_url(
+            "https://github.com/other/repo/releases/download/v1.0.0/a.zip"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://github.com/Aimer1210/other-repo/releases/download/v1.0.0/a.zip"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://github.com/Aimer1210/Film-Box/archive/refs/heads/main.zip"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://raw.githubusercontent.com/attacker/repo/main/evil.zip"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://github.com:8443/Aimer1210/Film-Box/releases/download/v1.1.0/a.zip"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://github.com/Aimer1210/Film-Box/releases/download/v1.1.0/"
+        ));
+    }
+
+    #[test]
+    fn test_normalize_digest() {
+        let good = "a".repeat(64);
+        assert_eq!(
+            normalize_digest(&format!("sha256:{}", good)).as_deref(),
+            Some(good.as_str())
+        );
+        assert_eq!(
+            normalize_digest(&format!("SHA256:{}", good.to_ascii_uppercase())).as_deref(),
+            Some(good.as_str())
+        );
+        assert_eq!(normalize_digest(&good).as_deref(), Some(good.as_str()));
+
+        // 缺失、长度不对、非十六进制、其它算法、带引号或换行的注入尝试一律无效
+        assert_eq!(normalize_digest(""), None);
+        assert_eq!(normalize_digest("sha256:"), None);
+        assert_eq!(normalize_digest(&"a".repeat(63)), None);
+        assert_eq!(normalize_digest(&"g".repeat(64)), None);
+        assert_eq!(normalize_digest("sha512:abcd"), None);
+        let injected = format!("sha256:{}'; calc; #", "a".repeat(60));
+        assert_eq!(normalize_digest(&injected), None);
+        assert_eq!(
+            normalize_digest(&format!("sha256:{}\nStop-Process -Name FilmBox", good)),
+            None
+        );
+    }
+
+    #[test]
+    fn test_sha256_file() {
+        let p = std::env::temp_dir().join(format!("filmbox_sha_{}.txt", std::process::id()));
+        fs::write(&p, b"abc").unwrap();
+        assert_eq!(
+            sha256_file(&p).unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let _ = fs::remove_file(&p);
+    }
+
+    #[tokio::test]
+    async fn test_extract_only_needed_entries() {
+        let base = std::env::temp_dir().join(format!("filmbox_zip_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let src = base.join("src");
+        fs::create_dir_all(src.join("bin")).unwrap();
+        fs::create_dir_all(src.join("models")).unwrap();
+        fs::write(src.join("FilmBox.exe"), b"MAIN-EXE-BYTES").unwrap();
+        fs::write(src.join("bin").join("es.exe"), b"ES-EXE-BYTES").unwrap();
+        fs::write(src.join("bin").join("ffmpeg.exe"), vec![0u8; 1_000_000]).unwrap();
+        fs::write(src.join("models").join("m.onnx"), b"MODEL").unwrap();
+        let zip = base.join("update.zip");
+
+        // 用系统自带的压缩能力打包：条目从包的顶层开始，与 GitHub Release 的 zip 结构一致
+        let pack = format!(
+            "Compress-Archive -Path '{}\\*' -DestinationPath '{}' -Force",
+            src.display(),
+            zip.display()
+        );
+        let status = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &pack])
+            .status()
+            .await
+            .expect("应能启动 powershell");
+        assert!(status.success(), "打包测试更新包失败");
+
+        let dest = base.join("extracted");
+        assert!(!dest.exists());
+        extract_update_zip(&zip, &dest)
+            .await
+            .expect("解压应成功");
+
+        assert_eq!(fs::read(dest.join("FilmBox.exe")).unwrap(), b"MAIN-EXE-BYTES");
+        assert_eq!(fs::read(dest.join("bin").join("es.exe")).unwrap(), b"ES-EXE-BYTES");
+        // 不随主程序更新的文件不再解出来
+        assert!(!dest.join("bin").join("ffmpeg.exe").exists());
+        assert!(!dest.join("models").join("m.onnx").exists());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

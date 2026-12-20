@@ -249,8 +249,13 @@
   }
   .nav-item.loaded .live-dot { display: inline-block; }
 
-  .sidebar-foot {
+  .sidebar-bottom {
     margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sidebar-foot {
     padding-top: 10px;
     border-top: 1px solid var(--divider);
     font-size: 11px;
@@ -502,7 +507,7 @@
   .tool-frame.active { display: block; }
 
   body.drag-over::after {
-    content: '松开鼠标将文件导入「视频分类」';
+    content: '松开鼠标导入视频文件或文件夹';
     position: fixed;
     inset: 12px;
     border: 2px dashed var(--primary);
@@ -518,6 +523,357 @@
     justify-content: center;
     z-index: 999;
     pointer-events: none;
+  }
+
+  /* ---------- 独立设置页面（遵循 Modern Web Guidance：Grid + Container Queries + 原生分段单选） ---------- */
+  .visually-hidden {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+  }
+  .settings-view {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    padding-block: 24px 36px;
+    padding-inline: 28px;
+    background: var(--canvas);
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+  .settings-view[hidden] { display: none; }
+  .settings-inner {
+    max-inline-size: 640px;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .settings-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .settings-head h2 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-1);
+    text-wrap: balance;
+  }
+  .settings-head p {
+    font-size: 12.5px;
+    color: var(--text-3);
+    text-wrap: pretty;
+  }
+  .settings-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .settings-group-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+    padding-inline-start: 4px;
+    letter-spacing: 0.01em;
+  }
+  .settings-card {
+    container: settings-card / inline-size;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 0;
+    overflow: clip;
+    box-shadow: var(--card-shadow);
+  }
+  .settings-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 20px;
+    row-gap: 10px;
+    padding: 14px 18px;
+  }
+  .settings-row + .settings-row {
+    border-top: 1px solid var(--divider);
+  }
+  @container settings-card (inline-size < 460px) {
+    .settings-row {
+      grid-template-columns: 1fr;
+    }
+  }
+  .settings-row-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+  .row-title-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .row-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+  .settings-hint {
+    font-size: 12px;
+    color: var(--text-3);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  .settings-saved {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #16a34a;
+  }
+  .settings-saved:empty { display: none; }
+  /* 原生语义分段单选（2 个互斥选项零点击扫描） */
+  .seg-radio {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--seg-bg);
+    border: 0;
+    gap: 2px;
+    justify-self: start;
+  }
+  .seg-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 26px;
+    padding: 0 12px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-2);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background .14s ease, color .14s ease, box-shadow .14s ease;
+  }
+  .seg-opt:hover { color: var(--text-1); }
+  .seg-opt:has(:checked) {
+    background: var(--seg-active);
+    color: var(--text-1);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .seg-opt:has(:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+  .ver-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--primary-bg);
+    color: var(--primary);
+    border: 1px solid var(--primary-bd);
+    font-variant-numeric: tabular-nums;
+  }
+  .btn-primary {
+    min-block-size: 30px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    justify-self: start;
+    transition: opacity .15s, transform .1s;
+  }
+  .btn-primary:hover:not(:disabled) { opacity: .9; }
+  .btn-primary:active:not(:disabled) { transform: scale(0.98); }
+  .btn-primary:disabled { opacity: .55; cursor: default; }
+  .btn-primary:focus-visible,
+  .github-btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .update-extra {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .update-extra:has(> #updateProgWrap[hidden]):has(> #updateStatus:empty) {
+    display: none;
+  }
+  .update-status {
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .update-status:empty { display: none; }
+  .update-status.ok { color: #16a34a; }
+  .update-status.err { color: #dc2626; }
+  .update-prog {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .update-prog[hidden] { display: none; }
+  .update-prog progress {
+    flex: 1;
+    block-size: 6px;
+    accent-color: var(--primary);
+  }
+  .update-prog span {
+    font-size: 11.5px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+    min-inline-size: 38px;
+    text-align: right;
+  }
+  .github-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 30px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text-1);
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    justify-self: start;
+    transition: background .15s, border-color .15s;
+  }
+  .github-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--primary-bd);
+  }
+  .github-btn svg {
+    inline-size: 16px;
+    block-size: 16px;
+    flex-shrink: 0;
+  }
+  .github-url {
+    font-size: 12px;
+    color: var(--text-3);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    overflow-wrap: anywhere;
+  }
+  /* ---------- Modern Web Guidance: 统一 macOS 风格 Select ---------- */
+  :root {
+    interpolate-size: allow-keywords;
+  }
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 196px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-soft);
+    color: var(--text-1);
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  select:hover {
+    background: var(--bg-hover);
+  }
+  select:focus-visible {
+    background: var(--bg);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  select::picker-icon {
+    color: var(--text-3);
+    font-size: 10px;
+    transition: transform .22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  select:open::picker-icon {
+    transform: rotate(180deg);
+  }
+  select::picker(select) {
+    background: var(--bg);
+    color: var(--text-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px;
+    margin-top: 4px;
+    min-width: anchor-size(width);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: display .18s, overlay .18s, opacity .18s ease, transform .18s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-behavior: allow-discrete;
+  }
+  select:open::picker(select) {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  @starting-style {
+    select:open::picker(select) {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    color: var(--text-1);
+    background: transparent;
+    cursor: pointer;
+    transition: background .12s, color .12s;
+  }
+  select option:hover {
+    background: var(--bg-hover);
+  }
+  select option:checked {
+    font-weight: 600;
+    background: var(--primary-bg);
+    color: var(--primary);
+  }
+  select option::checkmark {
+    color: var(--primary);
+    font-size: 11px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    select::picker(select),
+    select::picker-icon,
+    dialog.settings-dlg,
+    dialog.settings-dlg::backdrop {
+      transition: none !important;
+    }
   }
 </style>
 </head>
@@ -541,7 +897,6 @@
   </div>
 
   <div class="bar-right">
-    <button type="button" class="bar-chip" id="btnCheckUpdate" title="检查 GitHub 最新版本并支持一键热更新">检查更新</button>
     <button type="button" class="icon-btn" id="btnTheme" title="切换浅色/深色外观" aria-label="切换外观">☾</button>
   </div>
 </header>
@@ -568,9 +923,15 @@
       <div class="nav-list" id="navToolList"></div>
     </div>
 
-    <div class="sidebar-foot">
-      <span>FilmBox v1.0</span>
-      <span id="toolCountFoot">2 个工具</span>
+    <div class="sidebar-bottom">
+      <button type="button" class="nav-item" id="btnSettings" data-nav="settings" title="工具箱设置">
+        <span class="nav-ico" style="background:var(--seg-bg);color:var(--text-2)">⚙</span>
+        <span class="nav-name">设置</span>
+      </button>
+      <div class="sidebar-foot">
+        <span id="shellVerFoot">FilmBox v2.0.0</span>
+        <span id="toolCountFoot">2 个工具</span>
+      </div>
     </div>
   </aside>
 
@@ -596,6 +957,75 @@
 
       <div class="section-label" id="allLabel">全部工具</div>
       <div class="tool-grid" id="toolGrid"></div>
+    </section>
+
+    <section class="settings-view" id="settingsView" hidden aria-label="设置">
+      <div class="settings-inner">
+        <div class="settings-head">
+          <h2>设置</h2>
+          <p>管理桌面端常规偏好、版本在线更新与项目仓库</p>
+        </div>
+
+        <section class="settings-group" aria-labelledby="sgGeneralTitle">
+          <h3 class="settings-group-title" id="sgGeneralTitle">常规</h3>
+          <div class="settings-card">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="row-title-line">
+                  <span class="row-label" id="closeBehaviorLabel">点击关闭按钮时</span>
+                  <span class="settings-saved" id="settingsSaved" aria-live="polite"></span>
+                </div>
+                <span class="settings-hint" id="closeBehaviorHint">最小化到托盘后，可在右下角托盘图标右键退出</span>
+              </div>
+              <fieldset class="seg-radio" aria-labelledby="closeBehaviorLabel" aria-describedby="closeBehaviorHint">
+                <label class="seg-opt">
+                  <input class="visually-hidden" type="radio" name="closeBehavior" value="tray">
+                  <span>最小化到托盘</span>
+                </label>
+                <label class="seg-opt">
+                  <input class="visually-hidden" type="radio" name="closeBehavior" value="quit">
+                  <span>直接退出</span>
+                </label>
+              </fieldset>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-group" aria-labelledby="sgAboutTitle">
+          <h3 class="settings-group-title" id="sgAboutTitle">关于与更新</h3>
+          <div class="settings-card">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="row-title-line">
+                  <span class="row-label">FilmBox 影音工具箱</span>
+                  <span class="ver-badge" id="settingsVersion">v2.0.0</span>
+                </div>
+                <span class="settings-hint">GitHub Release 在线检查，支持 SHA-256 校验与热替换</span>
+              </div>
+              <button type="button" class="btn-primary" id="btnCheckUpdate">检查更新</button>
+              <div class="update-extra">
+                <div class="update-prog" id="updateProgWrap" hidden>
+                  <progress id="updateProg" max="100" value="0" aria-label="更新下载进度"></progress>
+                  <span id="updateProgText">0%</span>
+                </div>
+                <div class="update-status" id="updateStatus" aria-live="polite"></div>
+              </div>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="row-label">GitHub 仓库</span>
+                <code class="github-url">https://github.com/Aimer1210/Film-Box</code>
+              </div>
+              <button type="button" class="github-btn" id="btnOpenGithub" title="在默认浏览器中打开 GitHub 仓库">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+                </svg>
+                <span>访问 GitHub</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
     </section>
 
     <div class="tool-frames" id="toolFrames"></div>
@@ -649,7 +1079,7 @@
 
   function esc(s) {
     return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
   }
 
   function applyTheme(theme) {
@@ -662,7 +1092,7 @@
     Object.keys(state.loadedFrames).forEach(function (id) {
       var f = state.loadedFrames[id]
       if (f && f.contentWindow) {
-        try { f.contentWindow.postMessage({ type: 'devbox-theme', theme: state.theme }, '*') } catch (_) {}
+        try { f.contentWindow.postMessage({ type: 'devbox-theme', theme: state.theme }, window.location.origin) } catch (_) {}
       }
     })
     saveShellState()
@@ -723,7 +1153,7 @@
       cardsHtml += '<div class="placeholder-card">' +
         '<span class="plus">+</span>' +
         '<strong>更多工具持续扩展中</strong>' +
-        '<span>支持随时接入视频拼接、批量重命名、重复文件清理等模块</span>' +
+        '<span>支持随时接入重复文件清理等模块</span>' +
         '</div>'
     } else if (!filtered.length) {
       cardsHtml = '<div class="placeholder-card" style="grid-column:1/-1"><strong>未找到匹配的工具</strong><span>试试清空搜索关键词或切换分类</span></div>'
@@ -735,11 +1165,24 @@
   function renderSidebar() {
     $('toolCountFoot').textContent = TOOLS.length + ' 个工具'
     var homeBtn = document.querySelector('[data-nav="home"]')
-    if (homeBtn) homeBtn.classList.toggle('active', state.activeId === 'home')
+    if (homeBtn) {
+      var isHome = state.activeId === 'home'
+      homeBtn.classList.toggle('active', isHome)
+      if (isHome) homeBtn.setAttribute('aria-current', 'page')
+      else homeBtn.removeAttribute('aria-current')
+    }
+    var setBtn = $('btnSettings')
+    if (setBtn) {
+      var isSet = state.activeId === 'settings'
+      setBtn.classList.toggle('active', isSet)
+      if (isSet) setBtn.setAttribute('aria-current', 'page')
+      else setBtn.removeAttribute('aria-current')
+    }
 
     function makeNavItem(t) {
-      var cls = 'nav-item' + (state.activeId === t.id ? ' active' : '') + (state.loadedFrames[t.id] ? ' loaded' : '')
-      return '<button type="button" class="' + cls + '" data-nav="' + esc(t.id) + '">' +
+      var isAct = state.activeId === t.id
+      var cls = 'nav-item' + (isAct ? ' active' : '') + (state.loadedFrames[t.id] ? ' loaded' : '')
+      return '<button type="button" class="' + cls + '" data-nav="' + esc(t.id) + '"' + (isAct ? ' aria-current="page"' : '') + '>' +
         '<span class="nav-ico" style="background:' + esc(t.accent) + '">' + esc(t.icon) + '</span>' +
         '<span class="nav-name">' + esc(t.name) + '</span>' +
         '<span class="live-dot" title="后台保活运行中"></span>' +
@@ -757,17 +1200,32 @@
     $('btnBackHome').style.display = isHome ? 'none' : ''
     if (isHome) {
       $('barTitle').innerHTML = '<span>FilmBox</span><span class="crumb-sep">/</span><span class="crumb-sub">影音工具箱</span>'
+    } else if (state.activeId === 'settings') {
+      $('barTitle').innerHTML = '<span>FilmBox</span><span class="crumb-sep">/</span><span>设置</span>'
     } else {
       var t = getTool(state.activeId)
       $('barTitle').innerHTML = '<span>FilmBox</span><span class="crumb-sep">/</span><span>' + esc(t ? t.name : '') + '</span>'
     }
   }
 
+  var refreshSettingsPage = null
+
   function openTool(id, onReady) {
     if (id === 'home') {
       state.activeId = 'home'
       $('homeView').classList.remove('hidden')
+      $('settingsView').hidden = true
       $('toolFrames').classList.remove('active')
+      updateHeader()
+      renderSidebar()
+      return
+    }
+    if (id === 'settings') {
+      state.activeId = 'settings'
+      $('homeView').classList.add('hidden')
+      $('toolFrames').classList.remove('active')
+      $('settingsView').hidden = false
+      if (typeof refreshSettingsPage === 'function') refreshSettingsPage()
       updateHeader()
       renderSidebar()
       return
@@ -779,6 +1237,7 @@
     saveShellState()
 
     $('homeView').classList.add('hidden')
+    $('settingsView').hidden = true
     $('toolFrames').classList.add('active')
 
     var frame = state.loadedFrames[id]
@@ -788,7 +1247,7 @@
       frame.src = t.entry
       frame.setAttribute('data-tool', id)
       frame.addEventListener('load', function () {
-        try { frame.contentWindow.postMessage({ type: 'devbox-theme', theme: state.theme }, '*') } catch (_) {}
+        try { frame.contentWindow.postMessage({ type: 'devbox-theme', theme: state.theme }, window.location.origin) } catch (_) {}
         if (typeof onReady === 'function') onReady(frame)
       })
       $('toolFrames').appendChild(frame)
@@ -836,66 +1295,179 @@
   $('btnBackHome').addEventListener('click', function () { openTool('home') })
   $('btnTheme').addEventListener('click', function () { applyTheme(state.theme === 'dark' ? 'light' : 'dark') })
 
+  // 工具箱全局设置页（关闭按钮行为、版本号与开源仓库）
+  ;(function setupSettings() {
+    var REPO_URL = 'https://github.com/Aimer1210/Film-Box'
+    var radios = document.querySelectorAll('input[name="closeBehavior"]')
+    var savedTip = $('settingsSaved')
+    var verEl = $('settingsVersion')
+    var verFoot = $('shellVerFoot')
+    var btnGithub = $('btnOpenGithub')
+    var invoke = tauri.core ? tauri.core.invoke : null
+    if (!radios.length) return
+    var tipTimer = null
+    function showSaved(msg) {
+      savedTip.textContent = msg
+      clearTimeout(tipTimer)
+      tipTimer = setTimeout(function () { savedTip.textContent = '' }, 1800)
+    }
+    function setCloseMode(isTray) {
+      var target = isTray ? 'tray' : 'quit'
+      for (var i = 0; i < radios.length; i++) {
+        radios[i].checked = (radios[i].value === target)
+      }
+    }
+    function setVersionText(ver) {
+      if (!ver) return
+      var v = String(ver).replace(/^v/i, '')
+      if (verEl) verEl.textContent = 'v' + v
+      if (verFoot) verFoot.textContent = 'FilmBox v' + v
+    }
+    refreshSettingsPage = async function () {
+      savedTip.textContent = ''
+      if (!invoke) return
+      try {
+        var ver = await invoke('get_app_version_cmd')
+        setVersionText(ver)
+      } catch (_) {}
+      try {
+        var cfg = await invoke('get_config')
+        if (cfg && typeof cfg.closeToTray === 'boolean') {
+          setCloseMode(cfg.closeToTray)
+        }
+      } catch (_) {}
+    }
+    if (invoke) {
+      invoke('get_app_version_cmd').then(setVersionText).catch(function () {})
+    }
+    for (var i = 0; i < radios.length; i++) {
+      radios[i].addEventListener('change', async function () {
+        if (!this.checked || !invoke) return
+        var val = this.value
+        try {
+          var cfg = await invoke('get_config')
+          if (!cfg) return
+          cfg.closeToTray = (val === 'tray')
+          var res = await invoke('save_config_cmd', { cfg: cfg })
+          if (res && res.ok) showSaved('已保存')
+          else showSaved('保存失败')
+        } catch (_) {
+          showSaved('保存失败')
+        }
+      })
+    }
+    if (btnGithub) {
+      btnGithub.addEventListener('click', async function () {
+        if (invoke) {
+          try {
+            var res = await invoke('open_path_cmd', { path: REPO_URL })
+            if (res && !res.ok && res.reason) {
+              window.alert('打开 GitHub 仓库失败：' + res.reason)
+            }
+          } catch (err) {
+            window.alert('打开 GitHub 仓库失败：' + String(err))
+          }
+        } else {
+          window.open(REPO_URL, '_blank', 'noopener,noreferrer')
+        }
+      })
+    }
+  })()
+
   // 在线检查更新 & 一键热替换
   ;(function setupUpdater() {
     var btn = $('btnCheckUpdate')
+    var statusEl = $('updateStatus')
+    var progWrap = $('updateProgWrap')
+    var progEl = $('updateProg')
+    var progText = $('updateProgText')
     var invoke = tauri.core ? tauri.core.invoke : null
     var listen = tauri.event ? tauri.event.listen : null
     if (!btn) return
     var busy = false
+    function setStatus(msg, cls) {
+      if (!statusEl) return
+      statusEl.textContent = msg || ''
+      statusEl.className = 'update-status' + (cls ? ' ' + cls : '')
+    }
     if (listen) {
       listen('update-progress', function (ev) {
         if (!busy) return
         var p = ev.payload || {}
+        var pct = Math.max(0, Math.min(100, p.percent || 0))
         if (p.stage === 'downloading') {
-          btn.textContent = '下载中 ' + (p.percent || 0) + '%'
+          btn.textContent = '下载中 ' + pct + '%'
+          if (progWrap) progWrap.hidden = false
+          if (progEl) progEl.value = pct
+          if (progText) progText.textContent = pct + '%'
+          setStatus(p.message || '正在下载更新包…')
         } else if (p.stage === 'verifying') {
           btn.textContent = '校验解压…'
+          if (progEl) progEl.value = 100
+          if (progText) progText.textContent = '100%'
+          setStatus(p.message || '正在校验 SHA-256 并解压更新包…')
         } else if (p.stage === 'replacing' || p.stage === 'done') {
           btn.textContent = '正在重启…'
+          setStatus(p.message || '正在替换程序并准备重启…', 'ok')
         }
       }).catch(function () {})
     }
     btn.addEventListener('click', async function () {
       if (busy) return
       if (!invoke) {
-        window.alert('当前运行环境不支持在线检查更新')
+        setStatus('当前运行环境不支持在线检查更新', 'err')
         return
       }
       busy = true
       btn.disabled = true
       btn.textContent = '检查中…'
+      setStatus('正在连接 GitHub 检查最新版本…')
+      if (progWrap) progWrap.hidden = true
       try {
         var res = await invoke('check_update_cmd')
         if (!res || !res.ok) {
-          window.alert('检查更新失败：' + ((res && res.reason) || '未知错误'))
+          setStatus('检查更新失败：' + ((res && res.reason) || '未知错误'), 'err')
           return
         }
+        if (res.currentVersion) {
+          var v = String(res.currentVersion).replace(/^v/i, '')
+          if ($('settingsVersion')) $('settingsVersion').textContent = 'v' + v
+          if ($('shellVerFoot')) $('shellVerFoot').textContent = 'FilmBox v' + v
+        }
         if (!res.hasUpdate) {
-          window.alert('当前已是最新版本 (v' + res.currentVersion + ')')
+          setStatus('当前已是最新版本（v' + res.currentVersion + '）', 'ok')
           return
         }
         var summary = '发现新版本 v' + res.latestVersion + '（当前 v' + res.currentVersion + '）'
         if (res.notes) summary += '\n\n' + res.notes
         if (!res.downloadUrl) {
+          setStatus('发现新版本 v' + res.latestVersion + '，但暂无可自动下载的更新包，请前往 GitHub 手动下载。', 'err')
           window.alert(summary + '\n\n该版本暂无可自动下载的更新包，请前往 GitHub Release 页面手动下载。')
           return
         }
-        if (!window.confirm(summary + '\n\n是否立即下载并热更新？')) return
+        setStatus('发现新版本 v' + res.latestVersion + '，等待确认安装…')
+        if (!window.confirm(summary + '\n\n是否立即下载并热更新？')) {
+          setStatus('已取消更新')
+          return
+        }
         btn.textContent = '准备下载…'
+        if (progWrap) progWrap.hidden = false
+        if (progEl) progEl.value = 0
+        if (progText) progText.textContent = '0%'
         var installRes = await invoke('install_update_cmd', {
           downloadUrl: res.downloadUrl,
           digest: res.digest || null
         })
         if (!installRes || !installRes.ok) {
-          window.alert('更新失败：' + ((installRes && installRes.reason) || '未知错误'))
+          setStatus('更新失败：' + ((installRes && installRes.reason) || '未知错误'), 'err')
         }
       } catch (err) {
-        window.alert('检查更新出错：' + String(err))
+        setStatus('检查更新出错：' + String(err), 'err')
       } finally {
         busy = false
         btn.disabled = false
         btn.textContent = '检查更新'
+        if (progWrap) progWrap.hidden = true
       }
     })
   })()
@@ -930,7 +1502,7 @@
     if (card) openTool(card.getAttribute('data-open'))
   })
 
-  // 原生拖入文件/文件夹 → 自动打开「视频分类」并送入路径
+  // 原生拖入文件/文件夹 → 当前在「视频拼接」则送入拼接，否则打开「视频分类」并送入路径
   if (winApi && typeof winApi.onDragDropEvent === 'function') {
     winApi.onDragDropEvent(function (ev) {
       var p = ev.payload || {}
@@ -942,14 +1514,42 @@
         document.body.classList.remove('drag-over')
         var paths = p.paths || []
         if (!paths.length) return
-        openTool('video-classify', function (frame) {
+        var targetTool = state.activeId === 'video-concat' ? 'video-concat' : 'video-classify'
+        if (state.activeId === 'video-rename') targetTool = 'video-rename'
+        openTool(targetTool, function (frame) {
           setTimeout(function () {
-            try { frame.contentWindow.postMessage({ type: 'devbox-drop', paths: paths }, '*') } catch (_) {}
+            try { frame.contentWindow.postMessage({ type: 'devbox-drop', paths: paths }, window.location.origin) } catch (_) {}
           }, 120)
         })
       }
     })
   }
+
+  // 主窗口统一监听 Tauri 事件并转发到对应工具 iframe（WebView2 中 app.emit 只派发给顶层窗口）
+  ;(function setupIframeEventRelay() {
+    var listen = (tauri.event && tauri.event.listen) ? tauri.event.listen : null
+    if (!listen) return
+    function relay(toolId, eventName) {
+      listen(eventName, function (ev) {
+        var frame = state.loadedFrames[toolId]
+        if (frame && frame.contentWindow) {
+          try {
+            frame.contentWindow.postMessage({
+              type: 'devbox-tauri-event',
+              event: eventName,
+              payload: ev.payload
+            }, window.location.origin)
+          } catch (_) {}
+        }
+      }).catch(function () {})
+    }
+    relay('video-concat', 'concat-progress')
+    relay('video-classify', 'move-progress')
+    relay('video-classify', 'mosaic-progress')
+    relay('video-classify', 'mosaic-item')
+    relay('video-rename', 'rename-progress')
+    relay('video-rename', 'rename-lookup')
+  })()
 
   // ---------------- 初始化 ----------------
   loadShellState()

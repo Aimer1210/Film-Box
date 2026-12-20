@@ -1,3 +1,4 @@
+use crate::classify::classifier::VIDEO_EXTS;
 use crate::parse::{valid_ed2k, valid_magnet};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -150,7 +151,48 @@ fn to_wide(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
 }
 
+/// 允许交给系统打开的链接协议（下载协议由系统注册的下载器接管）
+const OPEN_SCHEMES: &[&str] = &["http", "https", "magnet", "ed2k", "thunder"];
+
+/// 校验要交给系统打开的目标。只放行三类：文件夹、视频文件、上面列出的链接协议；
+/// 其它本地文件（可执行文件、脚本、快捷方式等）一律拒绝，
+/// 避免页面内容被注入后借「打开」功能运行任意程序
+fn check_open_target(target: &str) -> Result<(), String> {
+    let t = target.trim();
+    if t.is_empty() {
+        return Err("没有指定要打开的内容".into());
+    }
+    if let Ok(u) = url::Url::parse(t) {
+        if OPEN_SCHEMES.contains(&u.scheme()) {
+            return Ok(());
+        }
+    }
+    let p = Path::new(t);
+    if !p.exists() {
+        return Err("文件或文件夹不存在".into());
+    }
+    if p.is_dir() {
+        return Ok(());
+    }
+    let is_video = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| VIDEO_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+        .unwrap_or(false);
+    if is_video {
+        Ok(())
+    } else {
+        Err(format!(
+            "出于安全考虑不直接打开此类型的文件（只支持文件夹、视频文件和下载链接）：{}",
+            t
+        ))
+    }
+}
+
 pub fn shell_open(target: &str) -> OpResult {
+    if let Err(reason) = check_open_target(target) {
+        return OpResult { ok: false, reason };
+    }
     let verb = to_wide("open");
     let file = to_wide(target);
     let res = unsafe {
@@ -174,6 +216,26 @@ pub fn shell_open(target: &str) -> OpResult {
             reason: format!("系统打开失败（错误码 {}）", res),
         }
     }
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(
+        hwnd: *mut core::ffi::c_void,
+        lp_text: *const u16,
+        lp_caption: *const u16,
+        u_type: u32,
+    ) -> i32;
+}
+
+/// 系统确认框：默认焦点在「否」防误触，置顶以兼容从托盘菜单触发。返回是否点了「是」
+pub fn confirm_dialog(title: &str, body: &str) -> bool {
+    let caption = to_wide(title);
+    let text = to_wide(body);
+    // MB_YESNO(0x04) | MB_ICONWARNING(0x30) | MB_DEFBUTTON2(0x100) | MB_SETFOREGROUND(0x10000) | MB_TOPMOST(0x40000)
+    let flags = 0x0000_0004 | 0x0000_0030 | 0x0000_0100 | 0x0001_0000 | 0x0004_0000;
+    let ret = unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), flags) };
+    ret == 6 // IDYES
 }
 
 pub fn reveal_in_folder(path_str: &str) -> OpResult {
@@ -235,6 +297,8 @@ async fn run_thunder_com(link: &str, name: &str) -> Result<(), String> {
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())
+    // 超时后 future 被丢弃时顺带结束进程，避免留下孤儿 powershell.exe
+    .kill_on_drop(true)
     .creation_flags(CREATE_NO_WINDOW);
 
     let child = cmd
@@ -403,6 +467,8 @@ async fn run_thunder_com_batch(items: &[BatchSendItem]) -> Result<(), String> {
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())
+    // 超时后 future 被丢弃时顺带结束进程，避免留下孤儿 powershell.exe
+    .kill_on_drop(true)
     .creation_flags(CREATE_NO_WINDOW);
 
     let child = cmd

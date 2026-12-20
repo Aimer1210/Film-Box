@@ -1,3 +1,4 @@
+use crate::subprocess::output_with_timeout;
 use super::classifier::MosaicResult;
 use super::config::app_data_dir;
 use ort::environment::Environment;
@@ -11,15 +12,23 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 const IMG_SIZE: usize = 640;
 const FRAME_BYTES: usize = IMG_SIZE * IMG_SIZE * 3;
 const MODEL_FILE_NAME: &str = "lada_mosaic_detection_model_v4_fast.onnx";
+/// 模型的检测输出张量名（[1, 38, 8400]，含框坐标与各类置信度）
+const MODEL_OUTPUT_NAME: &str = "output0";
+/// 单次 ffmpeg 调用（读时长 / 抽一帧）的最长等待时间
+const FFMPEG_TIMEOUT: Duration = Duration::from_secs(15);
+/// 检测缓存每累计多少个结果落盘一次
+const CACHE_FLUSH_EVERY: usize = 20;
 
-static ORT_ENV: OnceLock<Result<Environment, String>> = OnceLock::new();
+/// 全局 ONNX Runtime 环境。用 Mutex 而不是 OnceLock：初始化失败时不缓存错误，
+/// 用户补上 / 修复 onnxruntime.dll 后再点检测可以直接重试，不必重启程序
+static ORT_ENV: Mutex<Option<Result<Environment, String>>> = Mutex::new(None);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,12 +74,12 @@ fn exe_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// 模型随发布包放在程序同级（models/ 或程序目录下）
 pub fn resolve_model_path() -> Option<PathBuf> {
     let base = exe_dir();
     let candidates = [
         base.join("models").join(MODEL_FILE_NAME),
         base.join(MODEL_FILE_NAME),
-        PathBuf::from("D:\\Environment\\mosaic-detector\\models").join(MODEL_FILE_NAME),
     ];
     candidates.into_iter().find(|p| p.is_file())
 }
@@ -80,9 +89,6 @@ pub fn resolve_ort_dll() -> Option<PathBuf> {
     let candidates = [
         base.join("onnxruntime.dll"),
         base.join("bin").join("onnxruntime.dll"),
-        PathBuf::from(
-            "D:\\Environment\\mosaic-detector\\node_modules\\onnxruntime-node\\bin\\napi-v6\\win32\\x64\\onnxruntime.dll",
-        ),
     ];
     candidates.into_iter().find(|p| p.is_file())
 }
@@ -93,8 +99,8 @@ pub fn resolve_tool(name: &str) -> Option<PathBuf> {
     let candidates = [
         base.join("bin").join(&exe_name),
         base.join(&exe_name),
+        // 常见的系统级安装位置；再找不到则回退到 PATH
         PathBuf::from("C:\\Program Files\\ffmpeg\\bin").join(&exe_name),
-        PathBuf::from("D:\\Environment\\ffmpeg\\bin").join(&exe_name),
     ];
     if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
         return Some(found);
@@ -152,21 +158,11 @@ fn load_cache() -> HashMap<String, CacheEntry> {
             return map;
         }
     }
-    // 首次启动时兼容导入旧 uTools 插件检测缓存
-    let legacy = PathBuf::from("D:\\Environment\\mosaic-detector\\cache.json");
-    if let Ok(raw) = fs::read_to_string(&legacy) {
-        if let Ok(map) = serde_json::from_str::<HashMap<String, CacheEntry>>(&raw) {
-            let _ = save_cache(&map);
-            return map;
-        }
-    }
     HashMap::new()
 }
 
 fn save_cache(map: &HashMap<String, CacheEntry>) -> Result<(), String> {
-    let p = cache_file_path();
-    let json = serde_json::to_string(map).map_err(|e| e.to_string())?;
-    fs::write(&p, json).map_err(|e| e.to_string())
+    crate::storage::write_json_atomic(&cache_file_path(), map)
 }
 
 fn file_cache_sig(path: &Path) -> Option<String> {
@@ -231,16 +227,25 @@ pub fn set_override(file_path: &str, label: &str) -> Result<(), String> {
 }
 
 fn ensure_ort_env(dll_path: &Path) -> Result<Environment, String> {
-    ORT_ENV
-        .get_or_init(|| {
-            ort::init_from(dll_path)
-                .map_err(|e| format!("加载 onnxruntime.dll 失败：{}", e))?
-                .with_name("videocat")
-                .with_telemetry(false)
-                .build()
-                .map_err(|e| format!("初始化 ONNX 环境失败：{}", e))
-        })
-        .clone()
+    // 已初始化成功的环境直接复用；失败不会被记录在槽里，所以每次都会重新尝试
+    if let Ok(guard) = ORT_ENV.lock() {
+        if let Some(res) = guard.as_ref() {
+            return res.clone();
+        }
+    }
+    let fresh = ort::init_from(dll_path)
+        .map_err(|e| format!("加载 onnxruntime.dll 失败：{}", e))?
+        .with_name("videocat")
+        .with_telemetry(false)
+        .build()
+        .map_err(|e| format!("初始化 ONNX 环境失败：{}", e));
+    if let Ok(mut guard) = ORT_ENV.lock() {
+        // 只缓存成功的结果；失败时槽位保持为空，下次调用会重新尝试
+        if fresh.is_ok() {
+            *guard = Some(fresh.clone());
+        }
+    }
+    fresh
 }
 
 fn create_session(dll_path: &Path, model_path: &Path) -> Result<Session, String> {
@@ -273,12 +278,20 @@ fn parse_ffmpeg_duration(stderr: &str) -> Option<f64> {
 }
 
 fn probe_duration(ffmpeg: &Path, file_path: &Path) -> Result<f64, String> {
-    let out = Command::new(ffmpeg)
-        .args(["-hide_banner", "-i"])
-        .arg(file_path)
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("调用 ffmpeg 失败：{}", e))?;
+    let out = output_with_timeout(
+        Command::new(ffmpeg)
+            .args(["-hide_banner", "-i"])
+            .arg(file_path)
+            .creation_flags(CREATE_NO_WINDOW),
+        FFMPEG_TIMEOUT,
+    )
+    .map_err(|e| {
+        if e.kind() == std::io::ErrorKind::TimedOut {
+            "读取视频时长超时，已终止 ffmpeg".to_string()
+        } else {
+            format!("调用 ffmpeg 失败：{}", e)
+        }
+    })?;
     // ffmpeg -i <file> 不带输出文件时会故意返回退出码 1，元数据在 stderr 中
     let stderr = String::from_utf8_lossy(&out.stderr);
     if let Some(sec) = parse_ffmpeg_duration(&stderr) {
@@ -301,33 +314,35 @@ fn extract_frame_rgb(ffmpeg: &Path, file_path: &Path, sec: f64) -> Option<Vec<u8
         "scale={0}:{0}:force_original_aspect_ratio=decrease,pad={0}:{0}:(ow-iw)/2:(oh-ih)/2:color=0x727272",
         IMG_SIZE
     );
-    let out = Command::new(ffmpeg)
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-ss",
-            &format!("{:.2}", sec),
-            "-i",
-        ])
-        .arg(file_path)
-        .args([
-            "-frames:v",
-            "1",
-            "-an",
-            "-sn",
-            "-dn",
-            "-vf",
-            &vf,
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgb24",
-            "pipe:1",
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .ok()?;
+    let out = output_with_timeout(
+        Command::new(ffmpeg)
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-ss",
+                &format!("{:.2}", sec),
+                "-i",
+            ])
+            .arg(file_path)
+            .args([
+                "-frames:v",
+                "1",
+                "-an",
+                "-sn",
+                "-dn",
+                "-vf",
+                &vf,
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "pipe:1",
+            ])
+            .creation_flags(CREATE_NO_WINDOW),
+        FFMPEG_TIMEOUT,
+    )
+    .ok()?;
     if !out.status.success() || out.stdout.len() < FRAME_BYTES {
         return None;
     }
@@ -477,10 +492,10 @@ fn detect_single_video(
         let Ok(outputs) = session.run(ort::inputs![input_tensor]) else {
             continue;
         };
+        // 按名字取检测输出：模型另有一个掩码原型输出（output1），按位置取容易在重新导出模型后拿错
         let conf = outputs
-            .iter()
-            .next()
-            .and_then(|(_, v)| {
+            .get(MODEL_OUTPUT_NAME)
+            .and_then(|v| {
                 v.try_extract_tensor::<f32>()
                     .ok()
                     .map(|(shape, data)| parse_mosaic_score(shape, data))
@@ -613,6 +628,9 @@ where
     let mut session = create_session(&dll_path, &model_path)?;
     let mut done = cached_done;
     let mut cancelled = false;
+    // 缓存有未落盘的改动：每累计 CACHE_FLUSH_EVERY 个写一次，批次结束（含取消）再补写。
+    // 中途崩溃最多重测这若干个，换来不再每测一个视频就整表写盘
+    let mut cache_dirty = false;
 
     for p in pending {
         if cancel_flag.load(Ordering::Relaxed) {
@@ -652,7 +670,11 @@ where
                         data: res.clone(),
                     },
                 );
-                let _ = save_cache(&cache);
+                cache_dirty = true;
+                if done % CACHE_FLUSH_EVERY == 0 {
+                    let _ = save_cache(&cache);
+                    cache_dirty = false;
+                }
             }
         }
         on_item(res);
@@ -662,6 +684,10 @@ where
             current_file: fname,
             cached: cached_done,
         });
+    }
+
+    if cache_dirty {
+        let _ = save_cache(&cache);
     }
 
     Ok(MosaicBatchResult {
@@ -694,7 +720,11 @@ mod tests {
     #[test]
     fn test_pure_rust_onnx_self_test() {
         let st = get_status();
-        assert!(st.available, "ONNX env not ready: {}", st.reason);
+        if !st.available {
+            // 模型 / onnxruntime.dll / ffmpeg 随发布包放在 exe 同级；测试环境里没有时就跳过
+            eprintln!("跳过 ONNX 自测：{}", st.reason);
+            return;
+        }
         let dll = resolve_ort_dll().unwrap();
         let model = resolve_model_path().unwrap();
         let mut session = create_session(&dll, &model).expect("create session");
@@ -702,7 +732,7 @@ mod tests {
         let tensor = Tensor::from_array(([1usize, 3, IMG_SIZE, IMG_SIZE], rgb_to_nchw_f32(&blank)))
             .expect("tensor");
         let outputs = session.run(ort::inputs![tensor]).expect("run");
-        let (_, val) = outputs.iter().next().expect("output0");
+        let val = outputs.get(MODEL_OUTPUT_NAME).expect("output0");
         let (shape, data) = val.try_extract_tensor::<f32>().expect("extract");
         assert_eq!(shape.len(), 3);
         assert!(shape[1] >= 5);

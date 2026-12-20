@@ -102,7 +102,5 @@ pub fn load_config() -> AppConfig {
 }
 
 pub fn save_config(cfg: &AppConfig) -> Result<(), String> {
-    let p = config_path();
-    let json = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    fs::write(&p, json).map_err(|e| e.to_string())
+    crate::storage::write_json_atomic(&config_path(), cfg)
 }

@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "filmbox-tauri"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "chrono",
  "encoding_rs",
@@ -854,6 +854,7 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tokio",

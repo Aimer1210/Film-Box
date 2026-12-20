@@ -2,8 +2,10 @@ use super::config::MosaicDirs;
 use chrono::Local;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::fs;
+use std::fs::{self, File};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const VIDEO_EXTS: &[&str] = &[
     "mp4", "mkv", "avi", "wmv", "mov", "m4v", "ts", "flv", "webm", "rmvb", "mpg", "mpeg", "iso",
@@ -173,6 +175,8 @@ pub struct ExecuteResult {
     pub skipped: usize,
     pub overwritten: usize,
     pub failed: usize,
+    /// 用户中途取消：已处理完的文件保持结果，剩余文件未动
+    pub cancelled: bool,
     pub errors: Vec<ExecuteErrorItem>,
     pub log_path: String,
 }
@@ -471,6 +475,35 @@ fn is_same_file(a: &Path, b: &Path) -> bool {
     false
 }
 
+/// 同批次内目标路径重名时，按 `文件名 (1)`、`文件名 (2)`… 找一个不冲突的新路径。
+/// 优先选磁盘上也不存在的名字；若都已存在，则取同批次内未占用的第一个（是否覆盖交给用户的覆盖设置）。
+fn dedup_target_path(target_path: &Path, seen_targets: &HashSet<String>) -> PathBuf {
+    let parent = target_path.parent().unwrap_or_else(|| Path::new(""));
+    let stem = target_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("video");
+    let ext = target_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|e| format!(".{}", e))
+        .unwrap_or_default();
+
+    let mut first_unclaimed = None;
+    for n in 1..=999 {
+        let candidate = parent.join(format!("{} ({}){}", stem, n, ext));
+        let key = candidate.to_string_lossy().to_lowercase();
+        if seen_targets.contains(&key) {
+            continue;
+        }
+        if !candidate.exists() {
+            return candidate;
+        }
+        first_unclaimed.get_or_insert(candidate);
+    }
+    first_unclaimed.unwrap_or_else(|| target_path.to_path_buf())
+}
+
 pub fn analyze(req: AnalyzeRequest) -> AnalyzePlan {
     let classify_mode = match req.classify_mode.as_deref() {
         Some("mosaic") => "mosaic".to_string(),
@@ -694,23 +727,25 @@ pub fn analyze(req: AnalyzeRequest) -> AnalyzePlan {
         };
 
         if item.action == "move" && has_target {
-            let target_path = target_root_path.join(&item.target_dir).join(&file_name);
-            item.target_path = target_path.to_string_lossy().to_string();
+            let mut target_path = target_root_path.join(&item.target_dir).join(&file_name);
             if is_same_file(&src_path, &target_path) {
+                item.target_path = target_path.to_string_lossy().to_string();
                 item.action = "skip".into();
                 item.match_type = "same".into();
                 item.reason = "已在目标文件夹中".into();
             } else {
+                // 同批次多个文件落到同一目标路径时自动改名，避免开启覆盖后互相覆盖
+                let key = target_path.to_string_lossy().to_lowercase();
+                if seen_targets.contains(&key) {
+                    target_path = dedup_target_path(&target_path, &seen_targets);
+                    item.reason.push_str("（同批次目标重名，已自动改名）");
+                }
+                item.target_path = target_path.to_string_lossy().to_string();
                 if target_path.exists() {
                     item.will_overwrite = true;
                     item.target_size = fs::metadata(&target_path).map(|m| m.len()).unwrap_or(0);
                 }
-                let key = item.target_path.to_lowercase();
-                if seen_targets.contains(&key) {
-                    item.will_overwrite = true;
-                    item.reason.push_str("（同批次目标重名）");
-                }
-                seen_targets.insert(key);
+                seen_targets.insert(item.target_path.to_lowercase());
             }
         }
 
@@ -742,15 +777,63 @@ pub fn analyze(req: AnalyzeRequest) -> AnalyzePlan {
 pub enum MoveOutcome {
     Moved { overwritten: bool },
     Skipped,
+    /// 被用户取消：没有留下任何半成品
+    Cancelled,
 }
 
-/// 安全移动单个文件：支持同盘原子重命名、跨盘 copy+校验+删源、覆盖前先备份旧文件
+/// 跨盘复制用的块大小：取消标志在相邻两块之间检查，块越小响应越快
+const COPY_CHUNK: usize = 4 * 1024 * 1024;
+
+/// 分块复制，每块之间检查取消标志。
+/// 返回 `Ok(true)` 表示复制完成；`Ok(false)` 表示被取消（目标文件已删除）；出错时同样会删除目标文件
+fn copy_with_cancel(src: &Path, dst: &Path, cancel: Option<&AtomicBool>) -> Result<bool, String> {
+    let mut reader = File::open(src).map_err(|e| format!("跨盘拷贝失败：{}", e))?;
+    let mut writer = File::create(dst).map_err(|e| format!("跨盘拷贝失败：{}", e))?;
+    let mut buf = vec![0u8; COPY_CHUNK];
+    let mut cancelled = false;
+    let result = loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) => break Ok(()),
+            Ok(n) => n,
+            Err(e) => break Err(format!("跨盘拷贝失败：{}", e)),
+        };
+        if let Some(flag) = cancel {
+            if flag.load(Ordering::Relaxed) {
+                cancelled = true;
+                break Ok(());
+            }
+        }
+        if let Err(e) = writer.write_all(&buf[..n]) {
+            break Err(format!("跨盘拷贝失败：{}", e));
+        }
+    };
+    drop(writer);
+
+    if cancelled || result.is_err() {
+        let _ = fs::remove_file(dst);
+        return result.map(|_| false);
+    }
+    // 保留源文件的属性（只读等），与 fs::copy 的行为一致
+    if let Ok(permissions) = fs::metadata(src).map(|m| m.permissions()) {
+        let _ = fs::set_permissions(dst, permissions);
+    }
+    Ok(true)
+}
+
+/// 安全移动单个文件：支持同盘原子重命名、跨盘复制+校验+删源、覆盖前先备份旧文件。
+/// `cancel` 置位后在处理下一个文件前停下；跨盘复制进行中也能在一块之内停下并清理临时文件
 pub fn move_file_safe(
     src_path: &Path,
     target_path: &Path,
     overwrite: bool,
     stamp: &str,
+    cancel: Option<&AtomicBool>,
 ) -> Result<MoveOutcome, String> {
+    if let Some(flag) = cancel {
+        if flag.load(Ordering::Relaxed) {
+            return Ok(MoveOutcome::Cancelled);
+        }
+    }
     if is_same_file(src_path, target_path) {
         return Ok(MoveOutcome::Skipped);
     }
@@ -796,10 +879,14 @@ pub fn move_file_safe(
         }
 
         let tmp_path = PathBuf::from(format!("{}.vctmp_{}", target_path.display(), stamp));
-        let copy_res = fs::copy(src_path, &tmp_path).map_err(|e| format!("跨盘拷贝失败：{}", e));
-        if let Err(e) = copy_res {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(e);
+        // 分块复制：取消标志在相邻两块之间生效，被取消时目标文件已被清理
+        match copy_with_cancel(src_path, &tmp_path, cancel) {
+            Ok(true) => {}
+            Ok(false) => return Ok(MoveOutcome::Cancelled),
+            Err(e) => {
+                let _ = fs::remove_file(&tmp_path);
+                return Err(e);
+            }
         }
         let tmp_len = fs::metadata(&tmp_path).map(|m| m.len()).unwrap_or(0);
         if tmp_len != src_meta.len() {
@@ -839,7 +926,8 @@ pub fn move_file_safe(
     })
 }
 
-pub fn execute_plan<F>(req: ExecuteRequest, mut on_progress: F) -> ExecuteResult
+/// `cancel` 置位后停止处理剩余文件；跨盘复制进行中置位时，该文件会被清理并按已取消处理
+pub fn execute_plan<F>(req: ExecuteRequest, cancel: Option<&AtomicBool>, mut on_progress: F) -> ExecuteResult
 where
     F: FnMut(MoveProgressEvent),
 {
@@ -851,6 +939,7 @@ where
         skipped: 0,
         overwritten: 0,
         failed: 0,
+        cancelled: false,
         errors: vec![],
         log_path: String::new(),
     };
@@ -862,9 +951,15 @@ where
             res.skipped += 1;
             continue;
         }
+        if let Some(flag) = cancel {
+            if flag.load(Ordering::Relaxed) {
+                res.cancelled = true;
+                break;
+            }
+        }
         let src = Path::new(&it.src_path);
         let tgt = Path::new(&it.target_path);
-        match move_file_safe(src, tgt, req.overwrite, &stamp) {
+        match move_file_safe(src, tgt, req.overwrite, &stamp, cancel) {
             Ok(MoveOutcome::Moved { overwritten }) => {
                 res.moved += 1;
                 if overwritten {
@@ -881,6 +976,10 @@ where
                 res.skipped += 1;
                 log_lines.push(format!("[跳过同名] {}", it.src_path));
             }
+            Ok(MoveOutcome::Cancelled) => {
+                res.cancelled = true;
+                log_lines.push(format!("[已取消] {}", it.src_path));
+            }
             Err(msg) => {
                 res.failed += 1;
                 res.errors.push(ExecuteErrorItem {
@@ -889,6 +988,9 @@ where
                 });
                 log_lines.push(format!("[失败] {}  ({})", it.src_path, msg));
             }
+        }
+        if res.cancelled {
+            break;
         }
         processed += 1;
         on_progress(MoveProgressEvent {
@@ -1056,11 +1158,136 @@ mod tests {
                 overwrite: false,
                 write_log: false,
             },
+            None,
             |_| {},
         );
         assert_eq!(res.moved, 2);
+        assert!(!res.cancelled);
         assert!(tgt.join("无码库").join("凉森玲梦").join("ABF-017-凉森玲梦.mp4").exists());
         assert!(tgt.join("有码库").join("石川澪").join("MIDV-057-石川澪.mp4").exists());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_same_batch_duplicate_target_is_renamed() {
+        let base = std::env::temp_dir().join(format!(
+            "videocat_rs_dup_{}",
+            Local::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let src_a = base.join("a");
+        let src_b = base.join("b");
+        let tgt = base.join("tgt");
+        for d in [&src_a, &src_b, &tgt] {
+            fs::create_dir_all(d).unwrap();
+        }
+        let name = "ABF-001-凉森玲梦.mp4";
+        fs::write(src_a.join(name), b"video-a").unwrap();
+        fs::write(src_b.join(name), b"video-b").unwrap();
+
+        let plan = analyze(AnalyzeRequest {
+            src_dir: None,
+            src_files: Some(vec![
+                src_a.join(name).to_string_lossy().to_string(),
+                src_b.join(name).to_string_lossy().to_string(),
+            ]),
+            target_root: Some(tgt.to_string_lossy().to_string()),
+            classify_mode: Some("actor".into()),
+            mosaic_dirs: None,
+            mosaic_map: None,
+        });
+        let targets: Vec<String> = plan.items.iter().map(|i| i.target_path.clone()).collect();
+        assert_ne!(targets[0], targets[1]);
+        assert!(targets[1].ends_with("ABF-001-凉森玲梦 (1).mp4"));
+        assert!(plan.items.iter().all(|i| !i.will_overwrite));
+
+        // 即使开了覆盖，两个文件也都完整保留，谁也不覆盖谁
+        let exec_items = plan
+            .items
+            .iter()
+            .map(|i| ExecuteItem {
+                file: i.file.clone(),
+                src_path: i.src_path.clone(),
+                target_path: i.target_path.clone(),
+                action: i.action.clone(),
+            })
+            .collect();
+        let res = execute_plan(
+            ExecuteRequest {
+                src_dir: base.to_string_lossy().to_string(),
+                target_root: tgt.to_string_lossy().to_string(),
+                items: exec_items,
+                overwrite: true,
+                write_log: false,
+            },
+            None,
+            |_| {},
+        );
+        assert_eq!(res.moved, 2);
+        assert_eq!(res.overwritten, 0);
+        assert_eq!(fs::read(&targets[0]).unwrap(), b"video-a");
+        assert_eq!(fs::read(&targets[1]).unwrap(), b"video-b");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_move_stops_at_cancel_and_leaves_no_half_file() {
+        let base = std::env::temp_dir().join(format!(
+            "videocat_rs_cancel_{}",
+            Local::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let src = base.join("src");
+        let tgt = base.join("tgt");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&tgt).unwrap();
+        let names = ["ABF-001-凉森玲梦.mp4", "ABF-002-凉森玲梦.mp4", "ABF-003-凉森玲梦.mp4"];
+        for (i, name) in names.iter().enumerate() {
+            fs::write(src.join(name), format!("video-{}", i)).unwrap();
+        }
+        let items: Vec<ExecuteItem> = names
+            .iter()
+            .map(|name| ExecuteItem {
+                file: name.to_string(),
+                src_path: src.join(name).to_string_lossy().to_string(),
+                target_path: tgt.join(name).to_string_lossy().to_string(),
+                action: "move".into(),
+            })
+            .collect();
+        let req = ExecuteRequest {
+            src_dir: src.to_string_lossy().to_string(),
+            target_root: tgt.to_string_lossy().to_string(),
+            items,
+            overwrite: false,
+            write_log: false,
+        };
+
+        // 第一个文件移动完成后置位取消：后面两个不再处理
+        let cancel = AtomicBool::new(false);
+        let res = execute_plan(req.clone(), Some(&cancel), |ev| {
+            if ev.done == 1 {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        });
+        assert!(res.cancelled);
+        assert_eq!(res.moved, 1);
+        assert_eq!(res.failed, 0);
+        assert!(tgt.join(names[0]).exists());
+        for name in &names[1..] {
+            assert!(src.join(name).exists(), "{} 应仍留在源目录", name);
+            assert!(!tgt.join(name).exists(), "{} 不该出现在目标目录", name);
+        }
+        // 没有留下临时文件
+        for entry in fs::read_dir(&tgt).unwrap().flatten() {
+            let p = entry.file_name().to_string_lossy().to_string();
+            assert!(!p.contains("vctmp_") && !p.contains("vcbak_"), "残留临时文件：{}", p);
+        }
+
+        // 开始前就已置位：一个都不动
+        let cancel = AtomicBool::new(true);
+        let res = execute_plan(req, Some(&cancel), |_| {});
+        assert!(res.cancelled);
+        assert_eq!(res.moved, 0);
 
         let _ = fs::remove_dir_all(&base);
     }

@@ -37,5 +37,31 @@ window.DEVBOX_TOOLS = [
     entry: './tools/video-classify/index.html',
     tags: ['分类', '归档', '演员', '无码', '有码', 'AI', 'ONNX', '整理'],
     badge: '本地 AI'
+  },
+  {
+    id: 'video-concat',
+    name: '视频拼接',
+    subtitle: '智能排序、无损合并与自动补音',
+    desc: '基于内置 FFmpeg 自动探测视频/音频参数，同规格零转码秒级合并，异构规格自动重编码（支持 QSV 硬件加速与缺音轨静音补齐），支持拖拽调序与完整性校验。',
+    category: 'media',
+    categoryName: '影音处理',
+    icon: '🎬',
+    accent: 'linear-gradient(145deg, #ff9500, #ff3b30)',
+    entry: './tools/video-concat/index.html',
+    tags: ['拼接', '合并', '无损', '转码', 'QSV', 'FFmpeg'],
+    badge: '内置 FFmpeg'
+  },
+  {
+    id: 'video-rename',
+    name: '视频命名',
+    subtitle: 'JAV / FC2 番号规范化批量改名',
+    desc: '先扫描预览再执行：统一 FC2 编号与 JAV 番号格式，去下载站前缀、剥离版本标记，复用 JavBus 在线补演员并与本地译名库联动，支持行内改名、冲突校验与安全改名护栏。',
+    category: 'file',
+    categoryName: '文件整理',
+    icon: '✏️',
+    accent: 'linear-gradient(145deg, #34c759, #00c7be)',
+    entry: './tools/video-rename/index.html',
+    tags: ['重命名', '番号', 'FC2', 'JAV', '演员', '译名库', '整理'],
+    badge: '先预览后执行'
   }
 ]

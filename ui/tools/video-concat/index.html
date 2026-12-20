@@ -1,0 +1,1858 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>视频拼接</title>
+<style>
+  :root {
+    color-scheme: light;
+    --canvas: #f5f5f7;
+    --bg: #ffffff;
+    --bg-soft: #f2f2f7;
+    --bg-hover: rgba(0, 0, 0, 0.032);
+    --bar-bg: rgba(245, 245, 247, 0.88);
+    --seg-bg: rgba(118, 118, 128, 0.12);
+    --seg-active: #ffffff;
+    --head-bg: #f6f7fa;
+    --head-hover: #eef0f5;
+    --border: rgba(0, 0, 0, 0.10);
+    --card-border: rgba(0, 0, 0, 0.08);
+    --divider: rgba(0, 0, 0, 0.06);
+    --text-1: #1d1d1f;
+    --text-2: #515154;
+    --text-3: #86868b;
+    --primary: #007aff;
+    --primary-hover: #0066d6;
+    --focus-ring: rgba(0, 122, 255, 0.24);
+    --green: #1d8348;
+    --green-bg: rgba(52, 199, 89, 0.12);
+    --green-bd: rgba(52, 199, 89, 0.32);
+    --blue-bg: rgba(0, 122, 255, 0.11);
+    --blue-bd: rgba(0, 122, 255, 0.26);
+    --amber: #b45309;
+    --amber-bg: rgba(255, 149, 0, 0.12);
+    --amber-bd: rgba(255, 149, 0, 0.30);
+    --red: #d70015;
+    --red-bg: rgba(255, 59, 48, 0.11);
+    --red-bd: rgba(255, 59, 48, 0.30);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.035);
+    --pop-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+    --scroll-thumb: rgba(0, 0, 0, 0.22);
+    --scroll-track: transparent;
+    --mono: "SF Mono", Consolas, "Cascadia Mono", "Microsoft YaHei", monospace;
+    accent-color: var(--primary);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #1c1c1e;
+    --bg: #2c2c2e;
+    --bg-soft: #242426;
+    --bg-hover: rgba(255, 255, 255, 0.05);
+    --bar-bg: rgba(34, 34, 36, 0.90);
+    --seg-bg: rgba(118, 118, 128, 0.24);
+    --seg-active: #3a3a3c;
+    --head-bg: #323236;
+    --head-hover: #3a3a3f;
+    --border: rgba(255, 255, 255, 0.12);
+    --card-border: rgba(255, 255, 255, 0.09);
+    --divider: rgba(255, 255, 255, 0.07);
+    --text-1: #f5f5f7;
+    --text-2: #aeaeb2;
+    --text-3: #8e8e93;
+    --primary: #0a84ff;
+    --primary-hover: #2492ff;
+    --focus-ring: rgba(10, 132, 255, 0.32);
+    --green: #30d158;
+    --green-bg: rgba(48, 209, 88, 0.16);
+    --green-bd: rgba(48, 209, 88, 0.34);
+    --blue-bg: rgba(10, 132, 255, 0.18);
+    --blue-bd: rgba(10, 132, 255, 0.35);
+    --amber: #ff9f0a;
+    --amber-bg: rgba(255, 159, 10, 0.16);
+    --amber-bd: rgba(255, 159, 10, 0.34);
+    --red: #ff453a;
+    --red-bg: rgba(255, 69, 58, 0.16);
+    --red-bd: rgba(255, 69, 58, 0.34);
+    --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    --pop-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+    --scroll-thumb: rgba(255, 255, 255, 0.24);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    color: var(--text-1);
+    background: var(--canvas);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  header.topbar {
+    height: 44px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--bar-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    user-select: none;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: linear-gradient(145deg, #ff9500, #ff3b30);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    box-shadow: 0 2px 6px rgba(255, 149, 0, 0.28);
+    flex-shrink: 0;
+  }
+  .brand h1 { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+
+  .segmented {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--seg-bg);
+    gap: 2px;
+  }
+  .seg-btn {
+    height: 26px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background .16s, color .16s, box-shadow .16s;
+    white-space: nowrap;
+  }
+  .seg-btn:hover { color: var(--text-1); }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--seg-active);
+    color: var(--text-1);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+  }
+
+  .top-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .env-pill {
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .env-pill.ok { color: var(--green); border-color: var(--green-bd); background: var(--green-bg); }
+  .env-pill.bad { color: var(--red); border-color: var(--red-bd); background: var(--red-bg); }
+
+  .controls-wrap { padding: 12px 16px 6px; flex-shrink: 0; }
+  .card {
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    padding: 11px 13px;
+  }
+  .field { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .field:last-of-type { margin-bottom: 0; }
+  .field label { width: 66px; flex-shrink: 0; font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .field input, .field select {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--text-1);
+    background: var(--bg-soft);
+    outline: none;
+    font-family: inherit;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .field select { flex: 0 0 auto; width: 196px; cursor: pointer; }
+  .field .enc-label { width: auto; margin-left: 6px; }
+  .footer-select {
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text-1);
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+    cursor: pointer;
+  }
+  .footer-select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .field input:focus, .field select:focus {
+    background: var(--bg);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .field input::placeholder { color: var(--text-3); }
+  .field button {
+    height: 30px;
+    padding: 0 11px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-1);
+    cursor: pointer;
+    flex-shrink: 0;
+    font-family: inherit;
+    transition: background .15s;
+  }
+  .field button:hover:not(:disabled) { background: var(--head-hover); }
+  .field button:disabled { opacity: .45; cursor: not-allowed; }
+
+  .enc-row { display: none; }
+  .enc-row.show { display: flex; }
+
+  .stats {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 7px 10px;
+    background: var(--bg-soft);
+    border-radius: 8px;
+    font-size: 11.5px;
+    color: var(--text-2);
+    margin-top: 9px;
+    flex-wrap: wrap;
+  }
+  .stats b { color: var(--text-1); font-weight: 600; }
+  .stats .sep { width: 1px; height: 11px; background: var(--border); }
+
+  .route-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .route-badge.copy { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-bd); }
+  .route-badge.reencode { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); }
+
+  .sel-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+  }
+  .pill-btn {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background .14s, color .14s;
+  }
+  .pill-btn:hover { background: var(--head-hover); color: var(--text-1); }
+
+  main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 16px 12px;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+  @supports not (scrollbar-color: auto) {
+    main::-webkit-scrollbar { width: 8px; height: 8px; }
+    main::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+    main::-webkit-scrollbar-track { background: var(--scroll-track); }
+  }
+
+  .list-card {
+    position: relative;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+  }
+  .list-card.is-dragging { overflow: visible; }
+  .list-card[data-drop]::before,
+  .list-card[data-drop]::after {
+    content: '';
+    position: fixed;
+    pointer-events: none;
+    z-index: 50;
+  }
+  .list-card[data-drop]::after {
+    left: calc(var(--drop-x, 0px) + 6px);
+    top: var(--drop-y, 0px);
+    width: max(0px, calc(var(--drop-w, 0px) - 6px));
+    height: 2px;
+    transform: translateY(-50%);
+    border-radius: 999px;
+    background: var(--drop-marker-color, var(--primary));
+  }
+  .list-card[data-drop]::before {
+    left: var(--drop-x, 0px);
+    top: var(--drop-y, 0px);
+    width: 8px;
+    height: 8px;
+    transform: translateY(-50%);
+    border-radius: 50%;
+    border: 2px solid var(--drop-marker-color, var(--primary));
+    background: var(--bg);
+    box-sizing: border-box;
+  }
+  @media (forced-colors: active) {
+    .list-card[data-drop]::before { border-color: Highlight; background: Canvas; }
+    .list-card[data-drop]::after { background: Highlight; }
+  }
+  .list-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--head-bg);
+    border-radius: 11px 11px 0 0;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-2);
+    user-select: none;
+  }
+  .list-head .hint { font-size: 11px; font-weight: 400; color: var(--text-3); margin-left: auto; }
+
+  :root.is-dragging-row,
+  :root.is-dragging-row * { cursor: grabbing !important; }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-top: 1px solid var(--divider);
+    font-size: 12px;
+    transition: background .12s, opacity .12s;
+  }
+  .row:hover { background: var(--bg-hover); }
+  .row.unchecked { opacity: .48; }
+  .row.unchecked .fname { text-decoration: line-through; text-decoration-color: var(--text-3); }
+  .row.dragging {
+    position: relative;
+    z-index: 20;
+    background: var(--bg);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+    outline: 1.5px solid var(--primary);
+    scale: 1.01;
+    pointer-events: none;
+    transition: none;
+  }
+  .drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    color: var(--text-3);
+    font-size: 12px;
+    line-height: 1;
+    letter-spacing: -2px;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    flex-shrink: 0;
+    opacity: .65;
+    transition: color .12s, opacity .12s;
+  }
+  .row:hover .drag-handle,
+  .drag-handle:hover { color: var(--text-2); opacity: 1; }
+  .row-chk { width: 14px; height: 14px; cursor: pointer; accent-color: var(--primary); flex-shrink: 0; }
+  .ord {
+    width: 22px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .ord.on { color: var(--primary); }
+  .fname {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .meta {
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text-3);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .badge.mute { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); }
+  .badge.ok { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-bd); }
+  .badge.merged { background: var(--blue-bg); color: var(--primary); border: 1px solid var(--blue-bd); }
+
+  .mvbtns { display: inline-flex; gap: 3px; flex-shrink: 0; }
+  .mv {
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 6px;
+    font-size: 10px;
+    color: var(--text-2);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: inherit;
+    transition: background .12s, color .12s;
+  }
+  .mv:hover:not(:disabled) { background: var(--head-hover); color: var(--primary); }
+  .mv.del:hover:not(:disabled) { background: var(--red-bg); color: var(--red); border-color: var(--red-bd); }
+  .mv:disabled { opacity: .3; cursor: default; }
+
+  .prog-wrap {
+    display: none;
+    padding: 0 16px 6px;
+    background: var(--canvas);
+    flex-shrink: 0;
+  }
+  .prog-wrap.show { display: block; }
+  .prog-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 5px;
+    font-size: 11.5px;
+    color: var(--text-2);
+  }
+  #progLabel {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .prog-pct {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--primary);
+  }
+  .prog-wrap progress {
+    width: 100%;
+    height: 6px;
+    appearance: none;
+    border: 0 solid;
+    border-radius: 999px;
+    overflow: clip;
+    background: var(--seg-bg);
+    display: block;
+  }
+  .prog-wrap progress::-webkit-progress-bar { background: transparent; }
+  .prog-wrap progress::-webkit-progress-value {
+    background: var(--primary);
+    border-radius: 999px;
+    transition: inline-size .2s;
+  }
+
+  .empty {
+    text-align: center;
+    color: var(--text-3);
+    padding: 52px 20px;
+    font-size: 12.5px;
+    line-height: 1.9;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+  }
+  .empty .big { font-size: 32px; display: block; margin-bottom: 8px; opacity: .55; }
+
+  footer {
+    flex-shrink: 0;
+    padding: 10px 16px;
+    border-top: 1px solid var(--divider);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bar-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+  footer .info {
+    font-size: 11.5px;
+    color: var(--text-3);
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  footer .info.warn { color: var(--red); }
+  footer .info.ok { color: var(--green); }
+
+  .btn {
+    height: 30px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--text-1);
+    white-space: nowrap;
+    transition: background .15s, transform .1s;
+  }
+  .btn:hover:not(:disabled) { background: var(--head-hover); }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn.primary {
+    background: var(--primary);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 1px 3px rgba(0, 122, 255, 0.30);
+  }
+  .btn.primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn.danger { background: var(--red); border-color: transparent; color: #fff; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 60px;
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(29, 29, 31, .92);
+    color: #fff;
+    font-size: 12px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    box-shadow: var(--pop-shadow);
+    opacity: 0;
+    transition: all .2s;
+    pointer-events: none;
+    max-width: 80%;
+    text-align: center;
+    z-index: 40;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .hist-toggle {
+    height: 25px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-1);
+    background: var(--bg);
+  }
+  .hist-toggle.active {
+    border-color: var(--blue-bd);
+    background: var(--blue-bg);
+    color: var(--primary);
+  }
+  .workspace-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .workspace-view.hidden { display: none; }
+  .hist-page {
+    flex: 1;
+    min-height: 0;
+    display: none;
+    flex-direction: column;
+    padding: 14px 16px 16px;
+    overflow: hidden;
+  }
+  .hist-page.show { display: flex; }
+  .hist-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+  }
+  .hist-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--head-bg);
+    border-bottom: 1px solid var(--divider);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-1);
+    flex-shrink: 0;
+  }
+  .hist-head .hist-sub { font-size: 11px; font-weight: 400; color: var(--text-3); }
+  .hist-head .hist-actions { margin-left: auto; display: inline-flex; gap: 5px; }
+  .hist-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+  @supports not (scrollbar-color: auto) {
+    .hist-body::-webkit-scrollbar { width: 8px; height: 8px; }
+    .hist-body::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+    .hist-body::-webkit-scrollbar-track { background: var(--scroll-track); }
+  }
+  .hist-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    border-top: 1px solid var(--divider);
+    font-size: 12px;
+  }
+  .hist-row:first-child { border-top: none; }
+  .hist-row:hover { background: var(--bg-hover); }
+  .hist-row.missing { opacity: .62; }
+  .hist-main { flex: 1; min-width: 0; }
+  .hist-name {
+    font-weight: 600;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hist-meta {
+    font-size: 11px;
+    color: var(--text-3);
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--mono);
+  }
+  .hist-row-btns { display: inline-flex; gap: 4px; flex-shrink: 0; }
+  .hist-empty {
+    padding: 48px 16px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  .badge.missing { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-bd); }
+  /* ---------- Modern Web Guidance: 统一 macOS 风格 Select ---------- */
+  :root {
+    interpolate-size: allow-keywords;
+  }
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  #optHwAccel { min-width: 196px; }
+  #optCodec { min-width: 126px; width: 126px; }
+  #optAfterAction { min-width: 152px; }
+  select:hover { background: var(--head-hover); }
+  select:focus-visible {
+    background: var(--bg);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  select::picker-icon {
+    color: var(--text-3);
+    font-size: 10px;
+    transition: transform .22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  select:open::picker-icon { transform: rotate(180deg); }
+  select::picker(select) {
+    background: var(--bg);
+    color: var(--text-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px;
+    margin-top: 4px;
+    min-width: anchor-size(width);
+    box-shadow: var(--pop-shadow, 0 12px 32px rgba(0, 0, 0, 0.14));
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: display .18s, overlay .18s, opacity .18s ease, transform .18s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-behavior: allow-discrete;
+  }
+  select:open::picker(select) { opacity: 1; transform: translateY(0); }
+  @starting-style {
+    select:open::picker(select) { opacity: 0; transform: translateY(-4px); }
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    color: var(--text-1);
+    background: transparent;
+    cursor: pointer;
+  }
+  select option:hover { background: var(--bg-hover); }
+  select option:checked {
+    font-weight: 600;
+    background: var(--blue-bg);
+    color: var(--primary);
+  }
+  select option::checkmark { color: var(--primary); font-size: 11px; }
+  @media (prefers-reduced-motion: reduce) {
+    select::picker(select),
+    select::picker-icon { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon" aria-hidden="true">🎬</span>
+    <h1>视频拼接</h1>
+  </div>
+
+  <div class="segmented" id="modeSegment" role="group" aria-label="拼接方式">
+    <button type="button" class="seg-btn" data-mode="auto" aria-pressed="true">智能判定</button>
+    <button type="button" class="seg-btn" data-mode="copy" aria-pressed="false">强制无损直拷</button>
+    <button type="button" class="seg-btn" data-mode="reencode" aria-pressed="false">强制重编码</button>
+  </div>
+
+  <div class="top-right">
+    <button type="button" class="pill-btn hist-toggle" id="btnHistory" aria-pressed="false" title="查看最近拼接记录（最多 20 条）">拼接记录 <span id="histCount"></span></button>
+    <span class="env-pill" id="envPill">FFmpeg 检查中…</span>
+  </div>
+</header>
+
+<div id="concatView" class="workspace-view">
+<section class="controls-wrap">
+  <div class="card">
+    <div class="field">
+      <label for="srcDir">源视频</label>
+      <input id="srcDir" type="text" placeholder="选择文件夹、指定多个视频文件，或直接拖入窗口">
+      <button type="button" id="btnPickSrc">选文件夹…</button>
+      <button type="button" id="btnPickFiles">选文件…</button>
+      <button type="button" id="btnAddFiles" title="保留当前列表并追加其他视频文件">追加…</button>
+      <button type="button" id="btnRefresh" title="重新扫描当前文件夹">⟳</button>
+      <button type="button" id="btnClear">清空</button>
+    </div>
+
+    <div class="field">
+      <label for="outDir">输出目录</label>
+      <input id="outDir" type="text" placeholder="留空则输出到源视频所在文件夹">
+      <button type="button" id="btnPickOutDir">选择…</button>
+      <button type="button" id="btnClearOutDir" title="恢复默认：输出到源视频所在文件夹">默认</button>
+    </div>
+
+    <div class="field">
+      <label for="outName">输出文件</label>
+      <input id="outName" type="text" placeholder="默认：文件夹名_merged.mp4">
+    </div>
+
+    <div class="field enc-row" id="encRow">
+      <label for="optHwAccel">硬件加速</label>
+      <select id="optHwAccel" name="hwAccel">
+        <option value="auto">自动（优先硬件 / 回退 CPU）</option>
+        <option value="qsv">Intel QSV</option>
+        <option value="nvenc">NVIDIA NVENC</option>
+        <option value="amf">AMD AMF</option>
+        <option value="cpu">仅 CPU 软编码</option>
+      </select>
+      <label for="optCodec" class="enc-label">视频编码</label>
+      <select id="optCodec" name="codec">
+        <option value="h264">H.264 (AVC)</option>
+        <option value="hevc">H.265 (HEVC)</option>
+        <option value="av1">AV1</option>
+      </select>
+      <span style="font-size:11px;color:var(--text-3)">自动统一规格与补齐静音轨</span>
+    </div>
+
+    <div class="stats" id="stats" style="display:none">
+      <span>共 <b id="stTotal">0</b> 段</span>
+      <span class="sep"></span>
+      <span>已选 <b id="stSel">0</b> 段</span>
+      <span class="sep"></span>
+      <span>总时长 <b id="stDur">0:00</b></span>
+      <span class="sep"></span>
+      <span id="stRoute"></span>
+      <span class="sel-actions">
+        <button type="button" class="pill-btn" id="btnSelAll">全选</button>
+        <button type="button" class="pill-btn" id="btnSelNone">全不选</button>
+      </span>
+    </div>
+  </div>
+</section>
+
+<main id="mainWrap">
+  <div id="main">
+    <div class="empty">
+      <span class="big">🎬</span>
+      选择文件夹或添加视频文件后自动读取并探测编码参数<br>
+      支持按序号智能排序、拖拽行调整顺序，参数一致时秒级零转码无损合并
+    </div>
+  </div>
+</main>
+
+<div class="prog-wrap" id="progWrap">
+  <div class="prog-meta">
+    <span id="progLabel">准备中…</span>
+    <span id="progPct" class="prog-pct">0%</span>
+  </div>
+  <progress id="concatProgress" max="100" value="0" aria-label="视频拼接进度"></progress>
+</div>
+
+<footer>
+  <div class="info" id="footInfo">准备就绪</div>
+  <select id="optAfterAction" name="afterAction" class="footer-select" title="校验输出文件完整后对原分段文件的处理方式">
+    <option value="keep">保留原分段</option>
+    <option value="trash">完成后移至回收站</option>
+    <option value="delete">完成后永久删除原分段</option>
+  </select>
+  <button type="button" class="btn" id="btnRevealOut" style="display:none">定位成品</button>
+  <button type="button" class="btn" id="btnOpenDir" style="display:none">打开文件夹</button>
+  <button type="button" class="btn danger" id="btnCancel" style="display:none">取消</button>
+  <button type="button" class="btn primary" id="btnConcat" disabled>开始拼接</button>
+</footer>
+</div>
+
+<section id="historyPage" class="hist-page" aria-label="拼接记录">
+  <div class="hist-card">
+    <div class="hist-head">
+      <button type="button" class="pill-btn" id="btnHistClose">← 返回拼接</button>
+      <span>拼接记录</span>
+      <span class="hist-sub">最多保留最近 20 条</span>
+      <span class="hist-actions">
+        <button type="button" class="pill-btn" id="btnHistRefresh">刷新</button>
+        <button type="button" class="pill-btn" id="btnHistClear">清空记录</button>
+      </span>
+    </div>
+    <div class="hist-body" id="historyBody">
+      <div class="hist-empty">暂无拼接记录</div>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  if (window !== window.parent) {
+    if (!window.__TAURI__ && window.parent && window.parent.__TAURI__) {
+      window.__TAURI__ = window.parent.__TAURI__
+    }
+  }
+  var tauri = window.__TAURI__ || {}
+  var invoke = tauri.core ? tauri.core.invoke : null
+  var listen = tauri.event ? tauri.event.listen : null
+  var $ = function (id) { return document.getElementById(id) }
+
+  var state = {
+    srcDir: '',
+    srcMode: 'dir', // 'dir' | 'files'
+    outDir: '',
+    items: [],      // [{ file, base, size, codec, ..., checked }]
+    mode: 'auto',   // 'auto' | 'copy' | 'reencode'
+    hwAccel: 'auto',
+    codec: 'h264',
+    crf: 23,
+    afterAction: 'keep',
+    running: false,
+    lastOutPath: '',
+    userEditedOutName: false,
+    historyOpen: false,
+    history: [],
+    // 有原生文件选择框打开时为 true：对话框不阻塞界面，用它挡住重复点击
+    picking: false
+  }
+
+  /** 打开原生选择框期间禁止再次点击其它选择按钮（对话框是非阻塞的，否则会叠开多个） */
+  async function pickWithGuard(fn) {
+    if (state.picking) return null
+    state.picking = true
+    try {
+      return await fn()
+    } finally {
+      state.picking = false
+    }
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  }
+  function fmtDur(sec) {
+    if (!isFinite(sec) || sec <= 0) return '0:00'
+    var t = Math.round(sec), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60
+    var pad = function (x) { return (x < 10 ? '0' : '') + x }
+    return (h > 0 ? h + ':' + pad(m) : m) + ':' + pad(s)
+  }
+  function fmtSize(n) {
+    if (n >= 1024 * 1024 * 1024) return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB'
+    if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB'
+    return Math.max(1, Math.round(n / 1024)) + ' KB'
+  }
+  var toastTimer = null
+  function toast(msg) {
+    var el = $('toast')
+    el.textContent = msg
+    el.classList.add('show')
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(function () { el.classList.remove('show') }, 2400)
+  }
+  function setFoot(text, cls) {
+    var el = $('footInfo')
+    el.textContent = text
+    el.title = text
+    el.className = 'info' + (cls ? ' ' + cls : '')
+  }
+
+  function saveConfig() {
+    if (!invoke) return
+    invoke('vc_concat_set_config', {
+      cfg: {
+        srcDir: state.srcDir,
+        outDir: state.outDir,
+        mode: state.mode,
+        hwAccel: state.hwAccel,
+        codec: state.codec,
+        crf: state.crf,
+        afterAction: state.afterAction
+      }
+    }).catch(function () {})
+  }
+
+  function formatUsedMode(usedMode) {
+    if (!usedMode || usedMode === 'copy') return '无损直拷'
+    var parts = usedMode.split('-')
+    if (parts.length === 3 && parts[0] === 'reencode') {
+      return parts[1].toUpperCase() + ' ' + parts[2].toUpperCase()
+    }
+    return usedMode
+  }
+
+  function syncModeSegment() {
+    var btns = document.querySelectorAll('#modeSegment .seg-btn')
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute('aria-pressed', btns[i].getAttribute('data-mode') === state.mode ? 'true' : 'false')
+    }
+    $('encRow').classList.toggle('show', state.mode === 'reencode')
+  }
+
+  function stripExt(name) {
+    var dot = name.lastIndexOf('.')
+    return dot > 0 ? name.slice(0, dot) : name
+  }
+
+  function isMergedBase(name) {
+    return /_merged$/i.test(stripExt(String(name || '')))
+  }
+
+  function cleanCommonPrefix(raw) {
+    var s = String(raw || '').trim()
+    while (s) {
+      var next = s
+        .replace(/[\s_.\-(\[【（]+$/g, '')
+        .replace(/(?:part|cd|disc|ep|vol)$/i, '')
+        .replace(/[\s_.\-(\[【（]+$/g, '')
+        .trim()
+      if (next === s) break
+      s = next
+    }
+    return s
+  }
+
+  function suggestOutName(items, srcDir) {
+    var list = (items || []).filter(Boolean)
+    var stems = list.map(function (it) {
+      var base = it.base || String(it.file || '').split(/[\\/]+/).pop() || ''
+      return stripExt(base)
+    }).filter(Boolean)
+
+    if (stems.length >= 2) {
+      var first = Array.from(stems[0])
+      var lcpLen = first.length
+      for (var i = 1; i < stems.length; i++) {
+        var cur = Array.from(stems[i])
+        var limit = Math.min(lcpLen, cur.length)
+        var k = 0
+        while (k < limit && first[k].toLowerCase() === cur[k].toLowerCase()) k++
+        lcpLen = k
+        if (lcpLen === 0) break
+      }
+      if (lcpLen > 0) {
+        var cleaned = cleanCommonPrefix(first.slice(0, lcpLen).join(''))
+        if (cleaned.length >= 2 && !/^\d+$/.test(cleaned)) {
+          return cleaned + '_merged.mp4'
+        }
+      }
+    }
+
+    var dirParts = String(srcDir || '').split(/[\\/]+/).filter(Boolean)
+    if (dirParts.length) {
+      return dirParts[dirParts.length - 1] + '_merged.mp4'
+    }
+    if (stems.length >= 1) {
+      var single = stems[0]
+        .replace(/[\s_.\-]+(?:part)?[(\[]?\d{1,4}[)\]]?$/i, '')
+        .replace(/[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]$/, '')
+        .trim()
+      if (single) return single + '_merged.mp4'
+    }
+    return 'video_merged.mp4'
+  }
+
+  function applyAutoOutName() {
+    if (state.userEditedOutName) return
+    var sel = selectedItems()
+    var nonMerged = state.items.filter(function (it) { return !isMergedBase(it.base) })
+    var basis = sel.length >= 2 ? sel : (nonMerged.length ? nonMerged : state.items)
+    if (!basis.length) return
+    $('outName').value = suggestOutName(basis, state.srcDir)
+  }
+
+  function renderHistory() {
+    var list = state.history || []
+    $('histCount').textContent = list.length ? '(' + list.length + ')' : ''
+    $('btnHistory').classList.toggle('active', state.historyOpen)
+    $('btnHistory').setAttribute('aria-pressed', state.historyOpen ? 'true' : 'false')
+    $('historyPage').classList.toggle('show', state.historyOpen)
+    $('concatView').classList.toggle('hidden', state.historyOpen)
+    var seg = $('modeSegment')
+    seg.style.visibility = state.historyOpen ? 'hidden' : ''
+    seg.setAttribute('aria-hidden', state.historyOpen ? 'true' : 'false')
+    var body = $('historyBody')
+    if (!list.length) {
+      body.innerHTML = '<div class="hist-empty">暂无拼接记录</div>'
+      return
+    }
+    var html = ''
+    for (var i = 0; i < list.length; i++) {
+      var h = list[i]
+      var modeTxt = formatUsedMode(h.usedMode)
+      var meta = [
+        h.timeStr || '',
+        fmtSize(h.size || 0),
+        h.duration > 0 ? fmtDur(h.duration) : '',
+        (h.segmentCount || 0) + ' 段',
+        modeTxt
+      ].filter(Boolean).join(' · ')
+      html += '<div class="hist-row' + (h.exists ? '' : ' missing') + '">'
+      html += '<div class="hist-main">'
+      html += '<div class="hist-name" title="' + esc(h.outPath) + '">' + esc(h.outName) +
+        (h.exists ? '' : ' <span class="badge missing">已移动或删除</span>') + '</div>'
+      html += '<div class="hist-meta" title="' + esc(h.outPath) + '">' + esc(meta) + '</div>'
+      html += '</div>'
+      html += '<div class="hist-row-btns">'
+      html += '<button type="button" class="pill-btn" data-hact="reveal" data-path="' + esc(h.outPath) + '"' + (h.exists ? '' : ' disabled') + '>定位文件</button>'
+      html += '<button type="button" class="pill-btn" data-hact="play" data-path="' + esc(h.outPath) + '"' + (h.exists ? '' : ' disabled') + '>播放</button>'
+      html += '<button type="button" class="pill-btn" data-hact="del" data-id="' + esc(h.id) + '">删除</button>'
+      html += '</div></div>'
+    }
+    body.innerHTML = html
+  }
+
+  async function refreshHistory() {
+    if (!invoke) return
+    try {
+      state.history = await invoke('vc_concat_get_history') || []
+    } catch (_) {
+      state.history = []
+    }
+    renderHistory()
+  }
+
+  function dirOfFile(f) {
+    var idx = Math.max(f.lastIndexOf('\\'), f.lastIndexOf('/'))
+    return idx > 0 ? f.slice(0, idx) : ''
+  }
+
+  function selectedItems() {
+    return state.items.filter(function (it) { return it.checked })
+  }
+
+  // 兼容性检查按「这批探测结果 + 所选文件及顺序」缓存：勾选、上下移、全选都会重新走
+  // refreshCompatAndFooter，同一组文件不重复发 IPC；重新探测后缓存作废
+  var itemsVersion = 0
+  var compatCache = { key: '', result: null }
+  var compatSeq = 0
+
+  async function refreshCompatAndFooter() {
+    // 等待返回期间用户可能又改了勾选：只让最后一次调用更新界面，避免旧结果盖掉新的
+    var seq = ++compatSeq
+    var total = state.items.length
+    var sel = selectedItems()
+    if (!total) {
+      $('stats').style.display = 'none'
+      $('btnConcat').disabled = true
+      $('encRow').classList.toggle('show', state.mode === 'reencode')
+      return
+    }
+    $('stats').style.display = 'flex'
+    $('stTotal').textContent = total
+    $('stSel').textContent = sel.length
+    var dur = sel.reduce(function (acc, it) { return acc + (it.duration || 0) }, 0)
+    $('stDur').textContent = fmtDur(dur)
+
+    if (sel.length < 2) {
+      $('stRoute').innerHTML = '<span style="color:var(--text-3)">至少勾选 2 段视频</span>'
+      $('btnConcat').disabled = true
+      if (!state.running) setFoot('请至少勾选 2 个视频后再开始拼接', '')
+      return
+    }
+
+    var compatKey = itemsVersion + '\n' + sel.map(function (it) { return it.file }).join('\n')
+    var compat
+    if (compatCache.key === compatKey) {
+      compat = compatCache.result
+    } else {
+      compat = await invoke('vc_concat_check_compat', { items: sel }).catch(function () {
+        return { canCopy: false, reason: '兼容性检查失败' }
+      })
+      if (seq !== compatSeq) return
+      compatCache = { key: compatKey, result: compat }
+    }
+    var willCopy = state.mode === 'copy' || (state.mode === 'auto' && compat.canCopy)
+    $('encRow').classList.toggle('show', !willCopy || state.mode === 'reencode')
+
+    if (willCopy) {
+      $('stRoute').innerHTML = '<span class="route-badge copy" title="' + esc(compat.canCopy ? '编码与音频参数完全一致' : '强制无损直拷模式') + '">零转码直拷</span>'
+      if (!state.running) {
+        setFoot(compat.canCopy ? '参数一致，将秒级无损合并' : ('强制直拷：' + (compat.reason || '注意可能出现卡顿')), compat.canCopy ? '' : 'warn')
+      }
+    } else {
+      var reason = state.mode === 'reencode' ? '用户指定强制重编码' : (compat.reason || '参数不一致')
+      $('stRoute').innerHTML = '<span class="route-badge reencode" title="' + esc(reason) + '">重编码 · ' + esc(reason) + '</span>'
+      if (!state.running) setFoot('将重编码统一规格：' + reason, '')
+    }
+    $('btnConcat').disabled = state.running
+  }
+
+  function renderList() {
+    if (typeof cancelRowDrag === 'function') cancelRowDrag()
+    var main = $('main')
+    if (!state.items.length) {
+      main.innerHTML = '<div class="empty"><span class="big">🎬</span>选择文件夹或添加视频文件后自动读取并探测编码参数<br>支持按序号智能排序、拖拽行调整顺序，参数一致时秒级零转码无损合并</div>'
+      refreshCompatAndFooter()
+      return
+    }
+    var ord = 0
+    var html = '<div class="list-card">'
+    html += '<div class="list-head"><span>拼接顺序列表</span><span class="hint">可拖动文件名或点 ↑ ↓ 调整顺序</span></div>'
+    for (var i = 0; i < state.items.length; i++) {
+      var it = state.items[i]
+      if (it.checked) ord++
+      var metaParts = []
+      if (it.codecLabel && it.codecLabel !== '?') metaParts.push(it.codecLabel)
+      if (it.fps > 0) metaParts.push((Math.round(it.fps * 10) / 10) + 'fps')
+      if (it.duration > 0) metaParts.push(fmtDur(it.duration))
+      metaParts.push(fmtSize(it.size || 0))
+      html += '<div class="row' + (it.checked ? '' : ' unchecked') + '" data-idx="' + i + '" data-file="' + esc(it.file) + '">'
+      html += '<span class="drag-handle" aria-hidden="true" title="拖动调整顺序">⋮⋮</span>'
+      html += '<input type="checkbox" class="row-chk" data-act="chk" data-idx="' + i + '"' + (it.checked ? ' checked' : '') + ' aria-label="' + esc('选择 ' + it.base) + '">'
+      html += '<span class="ord' + (it.checked ? ' on' : '') + '">' + (it.checked ? ord : '—') + '</span>'
+      html += '<span class="fname" title="' + esc(it.file) + '">' + esc(it.base) + '</span>'
+      if (isMergedBase(it.base)) html += '<span class="badge merged" title="疑似已合并成品，默认未勾选，可按需勾选参与拼接">成品</span>'
+      if (!it.hasAudio) html += '<span class="badge mute" title="该分段无音轨，重编码时将自动补齐等长静音轨">无声</span>'
+      html += '<span class="meta">' + esc(metaParts.join(' · ')) + '</span>'
+      html += '<span class="mvbtns">'
+      html += '<button type="button" class="mv" data-act="up" data-idx="' + i + '"' + (i === 0 ? ' disabled' : '') + ' title="上移">↑</button>'
+      html += '<button type="button" class="mv" data-act="down" data-idx="' + i + '"' + (i === state.items.length - 1 ? ' disabled' : '') + ' title="下移">↓</button>'
+      html += '<button type="button" class="mv del" data-act="del" data-idx="' + i + '" title="移除">×</button>'
+      html += '</span></div>'
+    }
+    html += '</div>'
+    main.innerHTML = html
+    refreshCompatAndFooter()
+  }
+
+  async function analyzeAndMerge(files, replace) {
+    if (!files || !files.length || !invoke) return
+    setFoot('正在探测视频编码参数…')
+    $('btnConcat').disabled = true
+    var existingPaths = replace ? [] : state.items.map(function (it) { return it.file })
+    var combined = existingPaths.concat(files)
+    try {
+      var res = await invoke('vc_concat_analyze', { files: combined })
+      if (!res || !res.ok) {
+        setFoot((res && res.error) || '探测失败', 'warn')
+        toast((res && res.error) || '探测失败')
+        return
+      }
+      var checkedMap = {}
+      state.items.forEach(function (it) { checkedMap[it.file.toLowerCase()] = it.checked })
+      var hasNonMerged = res.items.some(function (it) { return !isMergedBase(it.base) })
+      res.items.forEach(function (it) {
+        var k = it.file.toLowerCase()
+        var defaultChk = !(hasNonMerged && isMergedBase(it.base))
+        it.checked = replace ? defaultChk : (Object.prototype.hasOwnProperty.call(checkedMap, k) ? checkedMap[k] : defaultChk)
+      })
+      state.items = res.items
+      // 新的探测结果：兼容性缓存不能再用
+      itemsVersion++
+      if (!state.srcDir && state.items.length) {
+        state.srcDir = dirOfFile(state.items[0].file)
+        $('srcDir').value = state.srcDir
+      }
+      if (replace) state.userEditedOutName = false
+      applyAutoOutName()
+      saveConfig()
+      renderList()
+    } catch (err) {
+      setFoot('扫描出错：' + String(err), 'warn')
+      toast('扫描出错')
+    }
+  }
+
+  async function scanDir(dir) {
+    if (!dir) return
+    var isDir = await invoke('cmd_is_dir', { path: dir })
+    if (!isDir) { toast('文件夹不存在'); return }
+    state.srcDir = dir
+    state.srcMode = 'dir'
+    $('srcDir').value = dir
+    state.userEditedOutName = false
+    saveConfig()
+    var files = await invoke('vc_concat_list_videos', { dir: dir })
+    if (!files || !files.length) {
+      state.items = []
+      renderList()
+      setFoot('该文件夹中没有找到视频文件', 'warn')
+      return
+    }
+    await analyzeAndMerge(files, true)
+  }
+
+  function setRunningUI(on) {
+    state.running = on
+    $('btnCancel').style.display = on ? '' : 'none'
+    $('btnConcat').disabled = on || selectedItems().length < 2
+    $('btnPickSrc').disabled = on
+    $('btnPickFiles').disabled = on
+    $('btnRefresh').disabled = on
+    $('btnAddFiles').disabled = on
+    $('btnClear').disabled = on
+    $('btnPickOutDir').disabled = on
+    $('btnClearOutDir').disabled = on
+    $('optAfterAction').disabled = on
+    $('progWrap').classList.toggle('show', on)
+    if (on) {
+      $('btnRevealOut').style.display = 'none'
+      $('btnOpenDir').style.display = 'none'
+      $('concatProgress').value = 0
+      $('progPct').textContent = '0%'
+      $('progLabel').textContent = '正在启动 FFmpeg…'
+    }
+  }
+
+  function handleConcatProgress(p) {
+    if (!p) return
+    var pct = Math.max(0, Math.min(100, Math.round(Number(p.percent) || 0)))
+    $('concatProgress').max = 100
+    $('concatProgress').value = pct
+    $('progPct').textContent = pct + '%'
+    var msg = p.message || '处理中…'
+    $('progLabel').textContent = msg
+    setFoot(msg, p.stage === 'done' ? 'ok' : '')
+  }
+
+  async function startConcat() {
+    if (state.running) return
+    var sel = selectedItems()
+    if (sel.length < 2) { toast('至少需要勾选 2 个视频'); return }
+
+    if (state.afterAction === 'delete') {
+      if (!window.confirm('已选择「完成后永久删除原分段」。\n\n拼接并校验成功后，所选的 ' + sel.length + ' 个原分段文件将被永久删除（不可恢复）！\n\n确定继续吗？')) return
+    }
+
+    var customOutDir = $('outDir').value.trim()
+    state.outDir = customOutDir
+    var outDir = customOutDir || state.srcDir || dirOfFile(sel[0].file)
+    var rawName = $('outName').value.trim() || suggestOutName(sel, outDir)
+    var isAbs = /^[a-zA-Z]:[\\/]/.test(rawName)
+    var baseName = isAbs ? rawName.split(/[\\/]+/).pop() : rawName
+    if (/[\\/:*?"<>|]/.test(baseName) || /[\x00-\x1f]/.test(baseName)) {
+      toast('输出文件名不能包含 \\ / : * ? " < > |')
+      $('outName').focus()
+      return
+    }
+    if (/^\.+$/.test(baseName.replace(/\.[a-zA-Z0-9]{2,5}$/, '')) || /[. ]$/.test(baseName)) {
+      toast('输出文件名无效')
+      $('outName').focus()
+      return
+    }
+    if (!/\.[a-zA-Z0-9]{2,5}$/.test(rawName)) rawName += '.mp4'
+    var outPath = /^[a-zA-Z]:[\\/]/.test(rawName) ? rawName : (outDir.replace(/[\\/]+$/, '') + '\\' + rawName)
+
+    saveConfig()
+    setRunningUI(true)
+    setFoot('正在启动 FFmpeg…')
+    try {
+      var res = await invoke('vc_concat_start', {
+        req: {
+          files: sel.map(function (it) { return it.file }),
+          items: sel,
+          outPath: outPath,
+          mode: state.mode,
+          hwAccel: state.hwAccel,
+          codec: state.codec,
+          crf: state.crf,
+          afterAction: state.afterAction
+        }
+      })
+      setRunningUI(false)
+      if (res && res.cancelled) {
+        setFoot('已取消拼接', 'warn')
+        toast('已取消拼接')
+        return
+      }
+      state.lastOutPath = (res && res.outPath) || outPath
+      $('btnRevealOut').style.display = ''
+      $('btnOpenDir').style.display = ''
+      var modeTxt = formatUsedMode(res && res.usedMode)
+      setFoot((res && res.message ? res.message : '拼接完成') + ' · ' + modeTxt, 'ok')
+      toast('拼接完成')
+      refreshHistory()
+    } catch (err) {
+      setRunningUI(false)
+      setFoot('拼接失败：' + String(err), 'warn')
+      toast('拼接失败')
+    }
+  }
+
+  // ---------------- 事件绑定 ----------------
+  $('modeSegment').addEventListener('click', function (e) {
+    var btn = e.target.closest('.seg-btn')
+    if (!btn) return
+    state.mode = btn.getAttribute('data-mode') || 'auto'
+    syncModeSegment()
+    saveConfig()
+    refreshCompatAndFooter()
+  })
+
+  $('optHwAccel').addEventListener('change', function () {
+    state.hwAccel = this.value
+    saveConfig()
+  })
+  $('optCodec').addEventListener('change', function () {
+    state.codec = this.value
+    saveConfig()
+  })
+  $('optAfterAction').addEventListener('change', function () {
+    state.afterAction = this.value
+    saveConfig()
+  })
+
+  $('btnPickSrc').addEventListener('click', function () {
+    pickWithGuard(function () {
+      return invoke('cmd_pick_folder', { title: '选择视频所在文件夹' })
+    }).then(function (dir) {
+      if (dir) scanDir(dir)
+    })
+  })
+
+  $('btnPickFiles').addEventListener('click', function () {
+    pickWithGuard(function () {
+      return invoke('cmd_pick_files', { title: '选择要拼接的视频文件（替换当前列表）' })
+    }).then(function (list) {
+      if (!list || !list.length) return
+      state.srcDir = dirOfFile(list[0])
+      state.srcMode = 'files'
+      $('srcDir').value = list.length === 1 ? list[0] : ('已选 ' + list.length + ' 个视频文件')
+      state.userEditedOutName = false
+      analyzeAndMerge(list, true)
+    })
+  })
+
+  $('outName').addEventListener('input', function () {
+    state.userEditedOutName = this.value.trim().length > 0
+  })
+
+  $('btnHistory').addEventListener('click', function () {
+    state.historyOpen = !state.historyOpen
+    renderHistory()
+    if (state.historyOpen) refreshHistory()
+  })
+  $('btnHistRefresh').addEventListener('click', refreshHistory)
+  $('btnHistClose').addEventListener('click', function () {
+    state.historyOpen = false
+    renderHistory()
+  })
+  $('btnHistClear').addEventListener('click', async function () {
+    if (!state.history.length) return
+    if (!window.confirm('确定清空全部拼接记录吗？（不会删除已生成的视频文件）')) return
+    await invoke('vc_concat_clear_history').catch(function () {})
+    await refreshHistory()
+    toast('已清空拼接记录')
+  })
+  $('historyBody').addEventListener('click', async function (e) {
+    var btn = e.target.closest('button[data-hact]')
+    if (!btn) return
+    var act = btn.getAttribute('data-hact')
+    if (act === 'reveal') {
+      await invoke('vc_concat_reveal_file', { path: btn.getAttribute('data-path') })
+    } else if (act === 'play') {
+      var ok = await invoke('vc_concat_play_file', { path: btn.getAttribute('data-path') })
+      if (!ok) toast('无法打开文件（可能已被移动或删除）')
+    } else if (act === 'del') {
+      state.history = await invoke('vc_concat_delete_history', { id: btn.getAttribute('data-id') }) || []
+      renderHistory()
+    }
+  })
+
+  $('btnPickOutDir').addEventListener('click', function () {
+    pickWithGuard(function () {
+      return invoke('cmd_pick_folder', { title: '选择合并视频的输出目录' })
+    }).then(function (dir) {
+      if (!dir) return
+      state.outDir = dir
+      $('outDir').value = dir
+      saveConfig()
+    })
+  })
+  $('btnClearOutDir').addEventListener('click', function () {
+    state.outDir = ''
+    $('outDir').value = ''
+    saveConfig()
+  })
+  $('outDir').addEventListener('input', function () {
+    state.outDir = this.value.trim()
+  })
+
+  $('btnRefresh').addEventListener('click', function () {
+    if (state.running) return
+    if (state.srcMode === 'files') {
+      var files = state.items.map(function (it) { return it.file })
+      if (files.length) analyzeAndMerge(files, false)
+      else toast('请先选择文件夹或视频文件')
+      return
+    }
+    var dir = $('srcDir').value.trim() || state.srcDir
+    if (dir) scanDir(dir)
+    else toast('请先选择文件夹')
+  })
+
+  $('btnAddFiles').addEventListener('click', function () {
+    pickWithGuard(function () {
+      return invoke('cmd_pick_files', { title: '追加视频文件到拼接列表' })
+    }).then(function (list) {
+      if (list && list.length) { state.srcMode = 'files'; analyzeAndMerge(list, false) }
+    })
+  })
+
+  $('btnClear').addEventListener('click', function () {
+    state.srcDir = ''
+    state.srcMode = 'dir'
+    $('srcDir').value = ''
+    state.items = []
+    state.lastOutPath = ''
+    state.userEditedOutName = false
+    $('outName').value = ''
+    $('btnRevealOut').style.display = 'none'
+    $('btnOpenDir').style.display = 'none'
+    saveConfig()
+    renderList()
+    setFoot('已清空', '')
+  })
+
+  $('btnSelAll').addEventListener('click', function () {
+    state.items.forEach(function (it) { it.checked = true })
+    applyAutoOutName()
+    renderList()
+  })
+  $('btnSelNone').addEventListener('click', function () {
+    state.items.forEach(function (it) { it.checked = false })
+    renderList()
+  })
+
+  $('btnConcat').addEventListener('click', startConcat)
+  $('btnCancel').addEventListener('click', async function () {
+    await invoke('vc_concat_cancel').catch(function () {})
+    setFoot('正在取消…', 'warn')
+  })
+  $('btnRevealOut').addEventListener('click', function () {
+    if (state.lastOutPath) invoke('vc_concat_reveal_file', { path: state.lastOutPath })
+  })
+  $('btnOpenDir').addEventListener('click', function () {
+    var d = state.lastOutPath ? dirOfFile(state.lastOutPath) : state.srcDir
+    if (d) invoke('cmd_open_folder', { path: d })
+  })
+
+  $('main').addEventListener('change', function (e) {
+    var chk = e.target.closest('input[data-act="chk"]')
+    if (!chk) return
+    var idx = parseInt(chk.getAttribute('data-idx'), 10)
+    if (state.items[idx]) {
+      state.items[idx].checked = chk.checked
+      applyAutoOutName()
+      renderList()
+    }
+  })
+
+  $('main').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-act]')
+    if (!btn) return
+    var idx = parseInt(btn.getAttribute('data-idx'), 10)
+    var act = btn.getAttribute('data-act')
+    if (act === 'up' && idx > 0) {
+      var tmp = state.items[idx - 1]; state.items[idx - 1] = state.items[idx]; state.items[idx] = tmp
+      var nextIdx = idx - 1
+      renderList()
+      var targetBtn = $('main').querySelector('.row[data-idx="' + nextIdx + '"] button[data-act="' + (nextIdx === 0 ? 'down' : 'up') + '"]')
+      var targetRow = $('main').querySelector('.row[data-idx="' + nextIdx + '"]')
+      if (targetRow) targetRow.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      if (targetBtn) targetBtn.focus({ preventScroll: true })
+    } else if (act === 'down' && idx < state.items.length - 1) {
+      var tmp2 = state.items[idx + 1]; state.items[idx + 1] = state.items[idx]; state.items[idx] = tmp2
+      var nextIdx2 = idx + 1
+      renderList()
+      var targetBtn2 = $('main').querySelector('.row[data-idx="' + nextIdx2 + '"] button[data-act="' + (nextIdx2 === state.items.length - 1 ? 'up' : 'down') + '"]')
+      var targetRow2 = $('main').querySelector('.row[data-idx="' + nextIdx2 + '"]')
+      if (targetRow2) targetRow2.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      if (targetBtn2) targetBtn2.focus({ preventScroll: true })
+    } else if (act === 'del') {
+      state.items.splice(idx, 1)
+      renderList()
+    }
+  })
+
+  // Pointer Events 拖拽排序行（避开 Windows WebView2 在 dragDropEnabled: true 下拦截 HTML5 拖拽的问题）
+  var rowDrag = null
+
+  function clearDropMarker(listEl) {
+    if (!listEl) return
+    listEl.removeAttribute('data-drop')
+    listEl.style.removeProperty('--drop-x')
+    listEl.style.removeProperty('--drop-y')
+    listEl.style.removeProperty('--drop-w')
+  }
+
+  function updateDragPosition() {
+    if (!rowDrag || !rowDrag.active) return
+    var main = $('main')
+    var mainRect = main.getBoundingClientRect()
+    var listEl = rowDrag.listEl
+    var listRect = listEl.getBoundingClientRect()
+    var dy = (rowDrag.lastY - rowDrag.startY) + (main.scrollTop - rowDrag.startScrollTop)
+    rowDrag.rowEl.style.translate = '0px ' + dy + 'px'
+
+    var rows = listEl.querySelectorAll('.row[data-idx]')
+    var clampedY = Math.min(Math.max(rowDrag.lastY, listRect.top), listRect.bottom)
+    var insertBeforeIdx = rows.length
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i]
+      var midY = listRect.top + listEl.clientTop + r.offsetTop + r.offsetHeight / 2
+      if (clampedY < midY) {
+        insertBeforeIdx = i
+        break
+      }
+    }
+    rowDrag.insertBeforeIdx = insertBeforeIdx
+
+    var isNoOp = (insertBeforeIdx === rowDrag.fromIdx || insertBeforeIdx === rowDrag.fromIdx + 1)
+    if (isNoOp || !rows.length) {
+      clearDropMarker(listEl)
+      return
+    }
+    var dropY
+    if (insertBeforeIdx < rows.length) {
+      dropY = listRect.top + listEl.clientTop + rows[insertBeforeIdx].offsetTop
+    } else {
+      var lastRow = rows[rows.length - 1]
+      dropY = listRect.top + listEl.clientTop + lastRow.offsetTop + lastRow.offsetHeight
+    }
+    if (dropY < mainRect.top || dropY > mainRect.bottom) {
+      clearDropMarker(listEl)
+      return
+    }
+    listEl.setAttribute('data-drop', '1')
+    listEl.style.setProperty('--drop-x', (listRect.left + 10) + 'px')
+    listEl.style.setProperty('--drop-w', Math.max(0, listRect.width - 20) + 'px')
+    listEl.style.setProperty('--drop-y', dropY + 'px')
+  }
+
+  function stepAutoScroll(ts) {
+    if (!rowDrag || !rowDrag.active) return
+    var main = $('main')
+    var mainRect = main.getBoundingClientRect()
+    var dt = rowDrag.lastFrameTs ? Math.min(64, ts - rowDrag.lastFrameTs) : 16
+    rowDrag.lastFrameTs = ts
+
+    var zone = Math.min(rowDrag.rowEl.offsetHeight || 36, mainRect.height / 3)
+    var speed = 0
+    if (zone > 0) {
+      var distTop = (mainRect.top + zone) - rowDrag.lastY
+      var distBottom = rowDrag.lastY - (mainRect.bottom - zone)
+      if (distTop > 0) {
+        speed = -Math.min(1.6, distTop / zone) * 0.45 * dt
+      } else if (distBottom > 0) {
+        speed = Math.min(1.6, distBottom / zone) * 0.45 * dt
+      }
+    }
+    if (speed !== 0) {
+      var prev = main.scrollTop
+      main.scrollTop += speed
+      if (main.scrollTop !== prev) updateDragPosition()
+    }
+    rowDrag.rafId = requestAnimationFrame(stepAutoScroll)
+  }
+
+  function finishRowDrag(commit) {
+    if (!rowDrag) return
+    var drag = rowDrag
+    rowDrag = null
+    if (drag.rafId) cancelAnimationFrame(drag.rafId)
+    drag.handleEl.removeEventListener('lostpointercapture', onRowLostCapture)
+
+    var moved = false
+    var fromIdx = drag.fromIdx
+    var toIdx = -1
+    var oldTops = null
+    var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (commit && drag.active && drag.insertBeforeIdx !== fromIdx && drag.insertBeforeIdx !== fromIdx + 1) {
+      toIdx = drag.insertBeforeIdx > fromIdx ? drag.insertBeforeIdx - 1 : drag.insertBeforeIdx
+      moved = toIdx >= 0 && toIdx < state.items.length && toIdx !== fromIdx
+      if (moved && !reducedMotion) {
+        oldTops = {}
+        var prevRows = drag.listEl.querySelectorAll('.row[data-file]')
+        for (var i = 0; i < prevRows.length; i++) {
+          oldTops[prevRows[i].getAttribute('data-file')] = prevRows[i].getBoundingClientRect().top
+        }
+      }
+    }
+
+    document.documentElement.classList.remove('is-dragging-row')
+    drag.listEl.classList.remove('is-dragging')
+    clearDropMarker(drag.listEl)
+    drag.rowEl.classList.remove('dragging')
+    drag.rowEl.style.translate = ''
+    try {
+      if (drag.handleEl.hasPointerCapture && drag.handleEl.hasPointerCapture(drag.pointerId)) {
+        drag.handleEl.releasePointerCapture(drag.pointerId)
+      }
+    } catch (_) {}
+
+    if (moved) {
+      var item = state.items.splice(fromIdx, 1)[0]
+      state.items.splice(toIdx, 0, item)
+      renderList()
+      if (oldTops) {
+        var nextRows = $('main').querySelectorAll('.row[data-file]')
+        for (var j = 0; j < nextRows.length; j++) {
+          var el = nextRows[j]
+          var key = el.getAttribute('data-file')
+          if (!Object.prototype.hasOwnProperty.call(oldTops, key)) continue
+          var deltaY = oldTops[key] - el.getBoundingClientRect().top
+          if (Math.abs(deltaY) < 0.5 || typeof el.animate !== 'function') continue
+          el.animate(
+            [{ translate: '0px ' + deltaY + 'px' }, { translate: '0px 0px' }],
+            { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+          )
+        }
+      }
+    }
+  }
+
+  function cancelRowDrag() {
+    finishRowDrag(false)
+  }
+
+  function onRowLostCapture(e) {
+    if (!rowDrag || e.pointerId !== rowDrag.pointerId) return
+    cancelRowDrag()
+  }
+
+  $('main').addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 || state.running || state.items.length < 2 || rowDrag) return
+    if (e.target.closest('input, button')) return
+    var handle = e.target.closest('.drag-handle, .fname')
+    if (!handle) return
+    var row = handle.closest('.row[data-idx]')
+    var listEl = handle.closest('.list-card')
+    if (!row || !listEl) return
+    var fromIdx = parseInt(row.getAttribute('data-idx'), 10)
+    if (isNaN(fromIdx)) return
+    e.preventDefault()
+    rowDrag = {
+      active: false,
+      pointerId: e.pointerId,
+      handleEl: handle,
+      rowEl: row,
+      listEl: listEl,
+      fromIdx: fromIdx,
+      insertBeforeIdx: fromIdx,
+      startY: e.clientY,
+      lastY: e.clientY,
+      startScrollTop: $('main').scrollTop,
+      rafId: 0,
+      lastFrameTs: 0
+    }
+    handle.addEventListener('lostpointercapture', onRowLostCapture)
+    try { handle.setPointerCapture(e.pointerId) } catch (_) {}
+  })
+
+  document.addEventListener('pointermove', function (e) {
+    if (!rowDrag || e.pointerId !== rowDrag.pointerId) return
+    rowDrag.lastY = e.clientY
+    if (!rowDrag.active) {
+      if (Math.abs(e.clientY - rowDrag.startY) < 3) return
+      rowDrag.active = true
+      rowDrag.rowEl.classList.add('dragging')
+      rowDrag.listEl.classList.add('is-dragging')
+      document.documentElement.classList.add('is-dragging-row')
+      rowDrag.lastFrameTs = 0
+      rowDrag.rafId = requestAnimationFrame(stepAutoScroll)
+    }
+    updateDragPosition()
+  })
+
+  document.addEventListener('pointerup', function (e) {
+    if (!rowDrag || e.pointerId !== rowDrag.pointerId) return
+    rowDrag.lastY = e.clientY
+    if (rowDrag.active) updateDragPosition()
+    finishRowDrag(true)
+  })
+
+  document.addEventListener('pointercancel', function (e) {
+    if (!rowDrag || e.pointerId !== rowDrag.pointerId) return
+    cancelRowDrag()
+  })
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && rowDrag) {
+      cancelRowDrag()
+      e.preventDefault()
+      return
+    }
+    if (e.key === 'Escape' && state.historyOpen) {
+      state.historyOpen = false
+      renderHistory()
+    }
+  })
+
+  // ---------------- 初始化 & 主壳消息 ----------------
+  window.addEventListener('message', async function (ev) {
+    // 只接受同源消息（工具页与外壳同源，iframe 经相对路径加载）
+    if (ev.origin !== window.location.origin) return
+    var d = ev.data || {}
+    if (d.type === 'devbox-theme') {
+      if (d.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark')
+      else document.documentElement.removeAttribute('data-theme')
+    } else if (d.type === 'devbox-tauri-event' && d.event === 'concat-progress') {
+      handleConcatProgress(d.payload || {})
+    } else if (d.type === 'devbox-drop' && Array.isArray(d.paths) && d.paths.length) {
+      if (!invoke) return
+      if (state.running) {
+        toast('正在拼接中，请等待完成或取消后再添加')
+        return
+      }
+      if (state.historyOpen) {
+        state.historyOpen = false
+        renderHistory()
+      }
+      if (d.paths.length === 1 && await invoke('cmd_is_dir', { path: d.paths[0] })) {
+        scanDir(d.paths[0])
+      } else {
+        var files = []
+        for (var i = 0; i < d.paths.length; i++) {
+          if (await invoke('cmd_is_file', { path: d.paths[i] })) files.push(d.paths[i])
+        }
+        if (files.length) { state.srcMode = 'files'; analyzeAndMerge(files, false) }
+        else toast('未检测到有效的视频文件')
+      }
+    }
+  })
+
+  async function init() {
+    if (!invoke) return
+    var cfg = await invoke('vc_concat_get_config').catch(function () { return null })
+    if (cfg) {
+      state.mode = cfg.mode || 'auto'
+      state.hwAccel = cfg.hwAccel || 'auto'
+      state.codec = cfg.codec || 'h264'
+      state.crf = cfg.crf || 23
+      state.afterAction = cfg.afterAction || 'keep'
+      $('optHwAccel').value = state.hwAccel
+      $('optCodec').value = state.codec
+      $('optAfterAction').value = state.afterAction
+      syncModeSegment()
+      if (cfg.srcDir && await invoke('cmd_is_dir', { path: cfg.srcDir })) {
+        state.srcDir = cfg.srcDir
+        $('srcDir').value = cfg.srcDir
+      }
+      if (cfg.outDir) {
+        state.outDir = cfg.outDir
+        $('outDir').value = cfg.outDir
+      }
+    }
+    var st = await invoke('vc_concat_status').catch(function () { return { available: false, reason: '检查失败' } })
+    var pill = $('envPill')
+    if (st && st.available) {
+      pill.textContent = 'FFmpeg 就绪'
+      pill.className = 'env-pill ok'
+      pill.title = st.ffmpegPath
+    } else {
+      pill.textContent = 'FFmpeg 缺失'
+      pill.className = 'env-pill bad'
+      pill.title = (st && st.reason) || '缺少 bin/ffmpeg.exe'
+    }
+    if (listen && window === window.parent) {
+      listen('concat-progress', function (ev) {
+        handleConcatProgress(ev.payload || {})
+      }).catch(function () {})
+    }
+    refreshHistory()
+  }
+
+  init()
+})()
+</script>
+</body>
+</html>
