@@ -1,4 +1,4 @@
-# FilmBox 影音工具箱 v2.0.0
+# FilmBox 影音工具箱 v2.1.0
 
 基于 **Tauri 2 + 纯 Rust** 构建的 macOS 风格可扩展桌面工具箱，单包开箱即用，无需安装 Node.js / Python / FFmpeg / MySQL。
 

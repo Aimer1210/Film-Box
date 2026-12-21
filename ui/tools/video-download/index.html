@@ -1401,8 +1401,38 @@
 
   var $ = function (id) { return document.getElementById(id) }
 
-  // DevBox 嵌入式桥接（同源复用主壳 __TAURI__ 与主题同步）
-  if (window !== window.parent) {
+  var isEmbedded = (window !== window.parent)
+  var searchSeq = 0
+  var activeHandlers = {}
+  var TAURI_EVENT_HANDLERS = {
+    'search-proxy': function (p) {
+      var h = activeHandlers[p.searchId]
+      if (h && h.onProxy) h.onProxy(p.info)
+    },
+    'search-state': function (p) {
+      var h = activeHandlers[p.searchId]
+      if (h && h.onState) h.onState(p.code, p.sourceId, p.state || {})
+    },
+    'search-rows': function (p) {
+      var h = activeHandlers[p.searchId]
+      if (h && h.onRows) h.onRows(p.code, p.sourceId, p.rows || [])
+    },
+    'app-wakeup': function (p) {
+      if (typeof onAppWakeup === 'function') onAppWakeup(p)
+    },
+    'cookie-captured': function (p) {
+      if (typeof onCookieCaptured === 'function') onCookieCaptured(p)
+    },
+    'auth-window-closed': function (p) {
+      if (typeof onAuthWindowClosed === 'function') onAuthWindowClosed(p)
+    },
+    'update-progress': function (p) {
+      if (typeof onUpdateProgress === 'function') onUpdateProgress(p)
+    }
+  }
+
+  // DevBox 嵌入式桥接（同源复用主壳 __TAURI__、主题同步与后端事件转发）
+  if (isEmbedded) {
     document.documentElement.setAttribute('data-embedded', '1')
     if (!window.__TAURI__ && window.parent && window.parent.__TAURI__) {
       window.__TAURI__ = window.parent.__TAURI__
@@ -1414,6 +1444,8 @@
       if (d.type === 'devbox-theme') {
         if (d.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark')
         else document.documentElement.removeAttribute('data-theme')
+      } else if (d.type === 'devbox-tauri-event' && TAURI_EVENT_HANDLERS[d.event]) {
+        TAURI_EVENT_HANDLERS[d.event](d.payload || {})
       }
     })
   }
@@ -1425,41 +1457,13 @@
   }
   var invoke = tauri.core.invoke
   var listen = tauri.event.listen
-  var searchSeq = 0
-  var activeHandlers = {}
-  var eventsReady = Promise.all([
-    listen('search-proxy', function (ev) {
-      var p = ev.payload || {}
-      var h = activeHandlers[p.searchId]
-      if (h && h.onProxy) h.onProxy(p.info)
-    }),
-    listen('search-state', function (ev) {
-      var p = ev.payload || {}
-      var h = activeHandlers[p.searchId]
-      if (h && h.onState) h.onState(p.code, p.sourceId, p.state || {})
-    }),
-    listen('search-rows', function (ev) {
-      var p = ev.payload || {}
-      var h = activeHandlers[p.searchId]
-      if (h && h.onRows) h.onRows(p.code, p.sourceId, p.rows || [])
-    }),
-    listen('app-wakeup', function (ev) {
-      var p = ev.payload || {}
-      if (typeof onAppWakeup === 'function') onAppWakeup(p)
-    }),
-    listen('cookie-captured', function (ev) {
-      var p = ev.payload || {}
-      if (typeof onCookieCaptured === 'function') onCookieCaptured(p)
-    }),
-    listen('auth-window-closed', function (ev) {
-      var p = ev.payload || {}
-      if (typeof onAuthWindowClosed === 'function') onAuthWindowClosed(p)
-    }),
-    listen('update-progress', function (ev) {
-      var p = ev.payload || {}
-      if (typeof onUpdateProgress === 'function') onUpdateProgress(p)
-    })
-  ])
+  var eventsReady = isEmbedded
+    ? Promise.resolve()
+    : Promise.all(Object.keys(TAURI_EVENT_HANDLERS).map(function (name) {
+        return listen(name, function (ev) {
+          TAURI_EVENT_HANDLERS[name](ev.payload || {})
+        })
+      }))
 
   var svc = {
     getConfig: function () { return invoke('get_config') },

@@ -929,7 +929,7 @@
         <span class="nav-name">设置</span>
       </button>
       <div class="sidebar-foot">
-        <span id="shellVerFoot">FilmBox v2.0.0</span>
+        <span id="shellVerFoot">FilmBox v2.1.0</span>
         <span id="toolCountFoot">2 个工具</span>
       </div>
     </div>
@@ -998,7 +998,7 @@
               <div class="settings-row-info">
                 <div class="row-title-line">
                   <span class="row-label">FilmBox 影音工具箱</span>
-                  <span class="ver-badge" id="settingsVersion">v2.0.0</span>
+                  <span class="ver-badge" id="settingsVersion">v2.1.0</span>
                 </div>
                 <span class="settings-hint">GitHub Release 在线检查，支持 SHA-256 校验与热替换</span>
               </div>
@@ -1549,6 +1549,13 @@
     relay('video-classify', 'mosaic-item')
     relay('video-rename', 'rename-progress')
     relay('video-rename', 'rename-lookup')
+    relay('video-download', 'search-proxy')
+    relay('video-download', 'search-state')
+    relay('video-download', 'search-rows')
+    relay('video-download', 'app-wakeup')
+    relay('video-download', 'cookie-captured')
+    relay('video-download', 'auth-window-closed')
+    relay('video-download', 'update-progress')
   })()
 
   // ---------------- 初始化 ----------------
