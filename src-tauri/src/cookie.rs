@@ -1,5 +1,20 @@
 use regex::Regex;
 use serde::Serialize;
+use std::sync::LazyLock;
+
+static RE_CONT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\^\r?\n").unwrap());
+static RE_ESC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\^(.)").unwrap());
+static RE_NL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\r?\n").unwrap());
+static RE_CURL_B: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)(?:^|\s)(?:-b|--cookie)(?:\s+|=)(?:"([^"]*)"|'([^']*)'|(\S+))"#).unwrap()
+});
+static RE_CURL_H: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)(?:^|\s)-H\s+(?:"cookie:\s*([^"]*)"|'cookie:\s*([^']*)')"#).unwrap()
+});
+static RE_RAW_COOKIE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[^;=\s]+=[^;]*(;\s*[^;=\s]+=[^;]*)*;?$").unwrap());
+static RE_FORUM_PREFIX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^[a-z0-9]+_\d+_").unwrap());
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CookieExtractResult {
@@ -33,27 +48,19 @@ pub fn read_cookie_input(text: &str) -> Result<Vec<String>, String> {
         return Err("内容为空".to_string());
     }
     // 处理 Windows cmd 版 Copy as cURL 的 ^ 续行与 ^x 转义
-    let re_cont = Regex::new(r"\^\r?\n").unwrap();
-    let re_esc = Regex::new(r"\^(.)").unwrap();
-    let re_nl = Regex::new(r"\r?\n").unwrap();
-    let flat = re_cont.replace_all(text, " ");
-    let flat = re_esc.replace_all(&flat, "$1");
-    let flat = re_nl.replace_all(&flat, " ");
-
-    let re_b = Regex::new(r#"(?i)(?:^|\s)(?:-b|--cookie)(?:\s+|=)(?:"([^"]*)"|'([^']*)'|(\S+))"#)
-        .unwrap();
-    let re_h =
-        Regex::new(r#"(?i)(?:^|\s)-H\s+(?:"cookie:\s*([^"]*)"|'cookie:\s*([^']*)')"#).unwrap();
+    let flat = RE_CONT.replace_all(text, " ");
+    let flat = RE_ESC.replace_all(&flat, "$1");
+    let flat = RE_NL.replace_all(&flat, " ");
 
     let mut cookie = String::new();
-    if let Some(cap) = re_b.captures(&flat) {
+    if let Some(cap) = RE_CURL_B.captures(&flat) {
         cookie = cap
             .get(1)
             .or_else(|| cap.get(2))
             .or_else(|| cap.get(3))
             .map(|m| m.as_str().to_string())
             .unwrap_or_default();
-    } else if let Some(cap) = re_h.captures(&flat) {
+    } else if let Some(cap) = RE_CURL_H.captures(&flat) {
         cookie = cap
             .get(1)
             .or_else(|| cap.get(2))
@@ -63,8 +70,7 @@ pub fn read_cookie_input(text: &str) -> Result<Vec<String>, String> {
 
     if cookie.is_empty() {
         let t = text.trim();
-        let re_raw = Regex::new(r"^[^;=\s]+=[^;]*(;\s*[^;=\s]+=[^;]*)*;?$").unwrap();
-        if re_raw.is_match(t) {
+        if RE_RAW_COOKIE.is_match(t) {
             cookie = t.to_string();
         } else {
             return Err("没认出 Cookie：请粘贴「Copy as cURL」的完整内容，或直接粘贴 cookie 字符串"
@@ -100,12 +106,11 @@ pub fn extract_javbus_cookie(text: &str) -> CookieExtractResult {
         Ok(v) => v,
         Err(reason) => return CookieExtractResult::fail(reason),
     };
-    let re_forum = Regex::new(r"(?i)^[a-z0-9]+_\d+_").unwrap();
     let mut kept = Vec::new();
     let mut dropped = 0;
     for p in list {
         let name = p.split('=').next().unwrap_or("").trim();
-        if re_forum.is_match(name) {
+        if RE_FORUM_PREFIX.is_match(name) {
             dropped += 1;
         } else {
             kept.push(p);

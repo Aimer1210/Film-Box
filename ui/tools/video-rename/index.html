@@ -173,10 +173,12 @@
   .field input[type="text"]:focus { background: var(--bg); border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
   .field input::placeholder { color: var(--text-3); }
   .field input:disabled { opacity: .6; }
-  .opts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 12px; color: var(--text-2); }
+  .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 8px; font-size: 12px; color: var(--text-2); }
   .opt { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; white-space: nowrap; }
   .opt input { width: 14px; height: 14px; cursor: pointer; }
   .opt input:disabled { cursor: not-allowed; }
+  .opt-select { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .opt-select label { font-size: 12px; color: var(--text-2); cursor: pointer; }
 
   .notice {
     display: none;
@@ -233,7 +235,7 @@
     outline: none;
   }
   .kw { width: 150px; }
-  .kw:focus, .sel:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .kw:focus, .sel:focus, .kw:focus-visible, .sel:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
   .kw:disabled, .sel:disabled { opacity: .6; }
   .sel { cursor: pointer; }
   .pill-btn {
@@ -279,7 +281,8 @@
   .tbl th.c-chk, .tbl td.c-chk { width: 34px; padding-left: 12px; }
   .tbl th.c-kind, .tbl td.c-kind { width: 92px; }
   .tbl th.c-info, .tbl td.c-info { width: 240px; }
-  .tbl th.c-status, .tbl td.c-status { width: 220px; padding-right: 12px; }
+  .tbl th.c-status, .tbl td.c-status { width: 200px; }
+  .tbl th.c-act, .tbl td.c-act { width: 46px; padding-left: 4px; padding-right: 10px; text-align: center; }
   .tbl td { padding: 5px 10px; border-bottom: 1px solid var(--divider); vertical-align: middle; }
   tr.row:hover td { background: var(--bg-hover); }
   tr.row.st-ok td { opacity: .58; }
@@ -337,6 +340,39 @@
     font-family: inherit;
   }
   .restore:hover { background: var(--head-hover); color: var(--primary); }
+  .row-del {
+    min-inline-size: 24px;
+    min-block-size: 24px;
+    padding: 0;
+    border: 1px solid transparent;
+    background: transparent;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 1;
+    color: var(--text-3);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: inherit;
+    transition: background .14s, color .14s, border-color .14s;
+  }
+  tr.row:hover .row-del,
+  .row-del:focus-visible {
+    color: var(--text-2);
+    border-color: var(--border);
+    background: var(--bg);
+  }
+  .row-del:hover:not(:disabled) {
+    background: var(--red-bg);
+    color: var(--red);
+    border-color: var(--red-bd);
+  }
+  .row-del:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .row-del:disabled { opacity: .35; cursor: not-allowed; }
   .err { font-size: 11px; color: var(--red); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .err:empty { display: none; }
   .info-date { font-size: 11px; color: var(--text-3); font-family: var(--mono); margin-bottom: 2px; }
@@ -455,7 +491,8 @@
     max-width: calc(100vw - 32px);
   }
   dialog.dlg.narrow { width: 560px; }
-  dialog.dlg::backdrop { background: rgba(0, 0, 0, 0.32); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+  dialog.dlg:modal { overscroll-behavior: contain; }
+  dialog.dlg::backdrop { background: rgba(0, 0, 0, 0.32); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); overflow: hidden; overscroll-behavior: contain; }
   .dlg-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--divider); background: var(--bar-bg); flex-wrap: wrap; }
   .dlg-head h3 { font-size: 14px; font-weight: 600; }
   .dlg-head .sub { font-size: 11.5px; color: var(--text-3); }
@@ -501,9 +538,9 @@
   </div>
 
   <div class="segmented" id="modeSegment" role="group" aria-label="识别模式">
-    <button type="button" class="seg-btn" data-mode="auto" aria-pressed="true">自动识别</button>
-    <button type="button" class="seg-btn" data-mode="jav" aria-pressed="false">仅 JAV</button>
-    <button type="button" class="seg-btn" data-mode="fc2" aria-pressed="false">仅 FC2</button>
+    <button type="button" class="seg-btn" data-mode="auto" aria-pressed="true" title="同时扫描 JAV 与 FC2（JAV 按所选数据源查询，FC2 走 JavDB）">自动识别</button>
+    <button type="button" class="seg-btn" data-mode="jav" aria-pressed="false" title="只扫描传统 JAV 影片（隐藏 FC2；按所选数据源查询演员）">仅 JAV</button>
+    <button type="button" class="seg-btn" data-mode="fc2" aria-pressed="false" title="只扫描 FC2 影片（隐藏 JAV；查演员走 JavDB）">仅 FC2</button>
   </div>
 
   <div class="top-right">
@@ -516,7 +553,7 @@
   <div class="card">
     <div class="field">
       <label for="paths">目标路径</label>
-      <input id="paths" type="text" placeholder="选择文件夹或视频文件，或直接拖入窗口；多个路径用 | 分隔">
+      <input id="paths" type="text" placeholder="选择文件夹或视频文件，或直接拖入窗口；多个路径用 | 分隔" spellcheck="false" autocomplete="off">
       <button type="button" class="btn" id="btnPickFiles">选文件…</button>
       <button type="button" class="btn" id="btnPickDir">选文件夹…</button>
       <button type="button" class="btn" id="btnScan">扫描预览</button>
@@ -528,6 +565,15 @@
       <label class="opt" title="仅对 JAV 生效：去掉番号后的 ch / -C / -UC / 4K / AI 等版本标记，建议常勾"><input type="checkbox" id="optStrip">剥离版本标记</label>
       <label class="opt" title="仅对 FC2 生效：连字幕、种子等非视频文件也按 FC2 规则改名"><input type="checkbox" id="optAllFiles">处理所有文件</label>
       <label class="opt" title="实际执行改名后，将改名记录追加到数据目录的 rename_log.txt"><input type="checkbox" id="optLog">写执行日志</label>
+      <span class="opt-select">
+        <label for="optLookupSource">JAV 查演员源</label>
+        <select id="optLookupSource" name="lookupSource" class="sel" title="传统 JAV 查演员优先站点与兜底策略（FC2 固定走 JavDB）">
+          <option value="javdb_first">JavDB 优先（回退 JavBus）</option>
+          <option value="javbus_first">JavBus 优先（回退 JavDB）</option>
+          <option value="javdb_only">仅 JavDB</option>
+          <option value="javbus_only">仅 JavBus</option>
+        </select>
+      </span>
     </div>
   </div>
 </section>
@@ -554,28 +600,30 @@
           <option value="ok">已合规</option>
         </select>
         <label class="opt"><input type="checkbox" id="optShowOk">显示已合规</label>
-        <button type="button" class="pill-btn accent" id="btnLookup" title="对缺演员的 JAV 番号在线查询演员，并按译名库补全">查询缺失演员 <span id="lookupCount"></span></button>
+        <button type="button" class="pill-btn accent" id="btnLookup" title="对缺演员的番号在线查询演员（JAV：JavDB 优先，失败回退 JavBus；FC2 走 JavDB），并按译名库补全">查询缺失演员 <span id="lookupCount"></span></button>
         <button type="button" class="pill-btn" id="btnSelReady" title="只勾选「待改名 / 已手改」的条目，其余取消勾选">仅勾选待改名</button>
         <button type="button" class="pill-btn" id="btnSelAll">全选可见</button>
         <button type="button" class="pill-btn" id="btnSelNone">全不选</button>
+        <button type="button" class="pill-btn" id="btnRestoreExcluded" hidden title="将本次手动移出的条目重新加回列表">恢复移出 <span id="excludedCount"></span></button>
       </span>
     </div>
     <div class="tbl-wrap" id="tblWrap">
       <table class="tbl">
         <thead>
           <tr>
-            <th class="c-chk"><input type="checkbox" id="chkHead" class="row-chk" aria-label="全选可见" disabled></th>
-            <th class="c-kind">类型</th>
-            <th>原文件名</th>
-            <th>拟改新名（可直接修改）</th>
-            <th class="c-info">发行日期 / 演员</th>
-            <th class="c-status">状态</th>
+            <th scope="col" class="c-chk"><input type="checkbox" id="chkHead" class="row-chk" aria-label="全选可见" disabled></th>
+            <th scope="col" class="c-kind">类型</th>
+            <th scope="col">原文件名</th>
+            <th scope="col">拟改新名（可直接修改）</th>
+            <th scope="col" class="c-info">发行日期 / 演员</th>
+            <th scope="col" class="c-status">状态</th>
+            <th scope="col" class="c-act">移出</th>
           </tr>
         </thead>
         <tbody id="tbody"></tbody>
       </table>
       <div class="empty" id="empty">
-        <span id="emptyInner"><span class="big">✏️</span>选择文件夹或拖入视频后点击「扫描预览」<br>FC2 统一为 <b>FC2-编号</b>，JAV 统一为 <b>系列-编号-演员名</b>；先预览、可手改，确认后再执行</span>
+        <span id="emptyInner"><span class="big">✏️</span>选择文件夹或拖入视频后点击「扫描预览」<br>FC2 统一为 <b>FC2-编号[-演员名][-后缀]</b>，JAV 统一为 <b>系列-编号-演员名</b>；先选识别模式再扫描，可手改，确认后再执行</span>
       </div>
     </div>
   </div>
@@ -591,14 +639,15 @@
 
 <footer>
   <div class="info" id="footInfo">准备就绪</div>
+  <button type="button" class="btn" id="btnToClassify" style="display:none" title="将当前路径直接送入「视频分类」归档或检测有码/无码">送入视频分类 →</button>
   <button type="button" class="btn" id="btnOpenLog" style="display:none">打开日志目录</button>
   <button type="button" class="btn danger" id="btnCancel" style="display:none">取消</button>
   <button type="button" class="btn primary" id="btnExec" disabled>执行改名</button>
 </footer>
 
-<dialog id="dbDialog" class="dlg" aria-label="演员译名库">
+<dialog id="dbDialog" class="dlg" aria-labelledby="dbDlgTitle">
   <div class="dlg-head">
-    <h3>演员译名库</h3>
+    <h3 id="dbDlgTitle">演员译名库</h3>
     <span class="sub" id="dbSub"></span>
     <span class="spacer"></span>
     <input id="dbKw" class="kw" type="search" placeholder="搜索日文原名 / 中文译名" aria-label="搜索译名">
@@ -624,14 +673,15 @@
   </div>
 </dialog>
 
-<dialog id="sumDialog" class="dlg narrow" aria-label="执行结果">
-  <div class="dlg-head"><h3>执行结果</h3></div>
+<dialog id="sumDialog" class="dlg narrow" aria-labelledby="sumDlgTitle">
+  <div class="dlg-head"><h3 id="sumDlgTitle">执行结果</h3></div>
   <div class="dlg-body">
     <div class="sum-head" id="sumHead"></div>
     <div class="sum-list" id="sumList"></div>
   </div>
   <div class="dlg-foot">
     <button type="button" class="btn" id="btnSumLog">打开日志目录</button>
+    <button type="button" class="btn" id="btnSumToClassify" style="display:none">送入视频分类 →</button>
     <button type="button" class="btn primary" id="btnSumClose">关闭</button>
   </div>
 </dialog>
@@ -671,9 +721,11 @@
     resolved: {},       // code → 解析结果（重新扫描后继续套用）
     looked: {},         // code → true（已查过，不重复请求）
     edits: {},          // oldPath → { name, checked }（重新扫描后恢复手改）
+    excluded: {},       // id → { id, oldPath, oldName, rawPath }（用户从预览移出、不改名）
     db: null,
     dbKw: '',
     lastLogPath: '',
+    lastHandoffPaths: [],
     scanned: false,     // 已成功扫描过（之后改选项会自动重扫）
     scanNote: '',       // 扫描说明的短句，显示在列表标题栏
     scanDetail: '',     // 扫描说明的全文，鼠标悬停显示
@@ -707,6 +759,12 @@
     if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB'
     return Math.max(1, Math.round(n / 1024)) + ' KB'
   }
+  function normPathKey(p) {
+    return String(p || '').trim().replace(/^"+|"+$/g, '').trim().replace(/[\\/]+/g, '\\').replace(/\\+$/, '').toLowerCase()
+  }
+  function excludedCount() {
+    return Object.keys(state.excluded).length
+  }
   // 中文输入法选词的回车不是确认
   function isImeKey(e) { return e.isComposing || e.keyCode === 229 }
 
@@ -727,17 +785,19 @@
   // ---------------- 条目与状态 ----------------
 
   // 结构性的注意项（多视频文件夹、带文字前缀）查演员也不会改变结论
-  function canResolve(it) { return it.kind === 'jav' && !it.warnKind }
+  function canResolve(it) { return (it.kind === 'jav' || it.kind === 'fc2') && !it.warnKind }
+  function isFc2Code(code) { return /^FC2-\d+$/i.test(String(code || '')) }
   function tickable(it) { return !!EXECUTABLE[it.status] && it.newName !== it.oldName }
   // 复选框只在可执行时显示为勾选（非法 / 冲突 / 无变化的条目即使内部记着勾选也不提交）
   function shownChecked(it) { return it.checked && tickable(it) }
 
   function applyResolved(it, res) {
-    var target = res.core + it.ext
+    var suffix = it.kind === 'fc2' ? (it.suffix || '') : ''
+    var target = res.core + suffix + it.ext
     it.suggested = target
     if (!it.edited) it.newName = target
-    // 查到的结果与原名相同（本来就是合规写法）：别把「已合规」翻成「待改名」
-    if (!it.edited && it.newName === it.oldName && it.origStatus === 'ok') it.baseStatus = 'ok'
+    // 查到的结果与原名相同（本来就是合规写法，或 FC2 未标注演员保持原名）：回到「已合规」
+    if (!it.edited && it.newName === it.oldName) it.baseStatus = 'ok'
     else it.baseStatus = res.status
     it.baseReason = res.reason
     it.releaseDate = res.releaseDate || ''
@@ -746,7 +806,7 @@
     it.unknownActors = res.unknownActors || []
     it.conflictOptions = res.conflicts || []
     it.needsActor = it.jaActors.length > 0 && it.cnActors.length === 0
-    if (!it.chkTouched && !it.edited) it.checked = !!res.checked
+    if (!it.chkTouched && !it.edited) it.checked = !!res.checked && it.newName !== it.oldName
     it.invalid = nameError(it.newName)
   }
 
@@ -754,6 +814,8 @@
     var it = {}
     for (var k in raw) if (Object.prototype.hasOwnProperty.call(raw, k)) it[k] = raw[k]
     it.origStatus = raw.status
+    it.origNeedsActor = !!raw.needsActor
+    it.suffix = raw.suffix || ''
     it.baseStatus = raw.preStatus || raw.status
     // 后端把冲突原因写进了 reason；冲突解除后要显示的是冲突之前的原因
     it.baseReason = raw.status === 'conflict' ? '' : (raw.reason || '')
@@ -768,9 +830,9 @@
     it.cnActors = it.cnActors || []
     it.unknownActors = it.unknownActors || []
     it.conflictOptions = it.conflictOptions || []
-    // 之前查过的演员结果直接套用，不用再请求
+    // 之前查过的演员结果仅对原本缺演员的条目套用，避免覆盖已带演员的 FC2 文件后缀
     var res = state.resolved[raw.code]
-    if (res && canResolve(it)) applyResolved(it, res)
+    if (res && canResolve(it) && it.origNeedsActor) applyResolved(it, res)
     // 手改缓存：重新扫描后恢复用户改过的名字
     var cached = state.edits[raw.oldPath]
     if (cached && cached.name !== raw.oldName) {
@@ -925,6 +987,9 @@
     h += '<td class="c-info">' + infoHtml(it) + '</td>'
     h += '<td class="c-status"><span class="badge st-badge st-' + it.status + '">' + esc(STATUS_LABEL[it.status] || it.status) + '</span>' +
       '<div class="reason" title="' + esc(it.reason) + '">' + esc(it.reason) + '</div></td>'
+    h += '<td class="c-act"><button type="button" class="row-del" data-act="remove" data-id="' + esc(it.id) +
+      '" title="从列表移出（不进行改名，不删除本地文件）" aria-label="' + esc('从列表移出 ' + it.oldName) + '"' +
+      (state.busy ? ' disabled' : '') + '><span aria-hidden="true">×</span></button></td>'
     return h + '</tr>'
   }
 
@@ -945,9 +1010,10 @@
       var pending = lookupCodes().length
       $('emptyInner').innerHTML = !state.scanned ? EMPTY_HTML
         : (state.scanError ? '扫描出错：' + esc(state.scanError) + '<br>请检查路径后重新扫描'
-          : (!state.roots.length ? '没有有效的路径，请检查后重新扫描'
-            : (pending ? '没有需要改名的条目；其中 ' + pending + ' 个番号的名字不带演员<br>可点「查询缺失演员」在线补全后再改名'
-              : '没有扫到需要改名的条目<br>已合规的条目默认不显示，可勾选「显示已合规」查看')))
+          : (!state.roots.length && excludedCount() === 0 ? '没有有效的路径，请检查后重新扫描'
+            : (excludedCount() > 0 ? '当前列表的条目已全部移出（原文件未改动）<br>可点击「恢复移出」重新加入，或重新选择文件'
+              : (pending ? '没有需要改名的条目；其中 ' + pending + ' 个番号的名字不带演员<br>可点「查询缺失演员」在线补全后再改名'
+                : '没有扫到需要改名的条目<br>已合规的条目默认不显示，可勾选「显示已合规」查看'))))
     } else if (!list.length) {
       empty.style.display = 'flex'
       $('emptyInner').textContent = '没有符合筛选条件的条目'
@@ -1022,13 +1088,25 @@
       }
     }
     $('btnExec').disabled = !!state.busy || list.length === 0
+    var toClsBtn = $('btnToClassify')
+    if (toClsBtn) {
+      var canHandoff = window !== window.parent && (state.paths.length > 0 || state.lastHandoffPaths.length > 0)
+      toClsBtn.style.display = canHandoff ? '' : 'none'
+      toClsBtn.disabled = !!state.busy
+    }
     var codes = lookupCodes()
     $('lookupCount').textContent = codes.length ? '(' + codes.length + ')' : ''
     $('btnLookup').disabled = !!state.busy || codes.length === 0
+    var ex = excludedCount()
+    var restoreBtn = $('btnRestoreExcluded')
+    restoreBtn.hidden = ex === 0
+    restoreBtn.disabled = !!state.busy
+    $('excludedCount').textContent = ex ? '(' + ex + ')' : ''
     var hint = state.items.length
       ? '共 ' + state.items.length + ' 条' + (state.showOk ? '' : '，显示 ' + visible.length + ' 条（已合规默认隐藏）') +
         ' · 勾选确认后才执行 · 新名框内回车确认、Esc 还原'
       : '扫描是只读的，不会改动任何文件；勾选确认后才执行'
+    if (ex > 0) hint += ' · 已移出 ' + ex + ' 条'
     if (state.scanNote) hint += ' · ' + state.scanNote
     $('scanHint').textContent = hint
     $('scanHint').title = state.scanDetail || hint
@@ -1048,9 +1126,29 @@
 
   // ---------------- 配置 ----------------
 
+  var LOOKUP_SOURCE_HINTS = {
+    javdb_first: 'JavDB 优先，失败回退 JavBus',
+    javbus_first: 'JavBus 优先，失败回退 JavDB',
+    javdb_only: '仅查 JavDB',
+    javbus_only: '仅查 JavBus'
+  }
+
+  function currentLookupSource() {
+    var el = $('optLookupSource')
+    var val = el ? el.value : ''
+    return LOOKUP_SOURCE_HINTS[val] ? val : 'javdb_first'
+  }
+
+  function syncLookupUi() {
+    var desc = LOOKUP_SOURCE_HINTS[currentLookupSource()]
+    var btn = $('btnLookup')
+    if (btn) btn.title = '对缺演员的番号在线查询演员（JAV：' + desc + '；FC2 走 JavDB），并按译名库补全'
+  }
+
   function currentCfg() {
     return {
       mode: state.cfg ? state.cfg.mode : 'auto',
+      lookupSource: currentLookupSource(),
       recursive: $('optRecursive').checked,
       renameDirs: $('optRenameDirs').checked,
       stripMarkers: $('optStrip').checked,
@@ -1071,6 +1169,9 @@
   function applyCfg(cfg) {
     state.cfg = cfg
     syncModeButtons()
+    var lsrc = cfg && LOOKUP_SOURCE_HINTS[cfg.lookupSource] ? cfg.lookupSource : 'javdb_first'
+    $('optLookupSource').value = lsrc
+    syncLookupUi()
     $('optRecursive').checked = !!cfg.recursive
     $('optRenameDirs').checked = !!cfg.renameDirs
     $('optStrip').checked = !!cfg.stripMarkers
@@ -1125,13 +1226,14 @@
       var res = await invoke('rename_scan', { req: { paths: paths, cfg: cfg } })
       if (!res || !res.ok) throw new Error((res && res.error) || '扫描失败')
       state.roots = res.roots || []
+      state.lastHandoffPaths = (state.roots.length ? state.roots : state.paths).slice()
       state.siblings = {}
       ;(res.siblings || []).forEach(function (s) {
         var set = {}
         ;(s.names || []).forEach(function (n) { set[n] = true })
         state.siblings[s.dir.toLowerCase()] = set
       })
-      state.items = (res.items || []).map(wrapItem)
+      state.items = (res.items || []).filter(function (raw) { return !state.excluded[raw.id] }).map(wrapItem)
       state.scanned = true
       refreshStatuses()
       // 扫描说明（无效路径、未处理的散落视频…）显示在列表标题栏，底部始终是改名汇总
@@ -1187,22 +1289,24 @@
     if (!codes.length) { toast('没有需要查询的番号'); return }
     setBusy('lookup')
     try {
-      var res = (await invoke('rename_lookup_actors', { codes: codes })) || {}
+      var res = (await invoke('rename_lookup_actors', { codes: codes, lookupSource: currentLookupSource() })) || {}
       var list = res.items || []
+      var noActor = 0
       list.forEach(function (li) {
         if (li.ok) {
           state.looked[li.code] = true
+          if (isFc2Code(li.code) && !(li.jaActors && li.jaActors.length)) noActor++
           return
         }
         // 没查到的：原因写到对应行；番号保留为待查，可以重试
         state.items.forEach(function (it) {
-          if (it.code === li.code && canResolve(it)) it.baseReason = li.reason || '查询失败'
+          if (it.code === li.code && canResolve(it) && it.origNeedsActor) it.baseReason = li.reason || '查询失败'
         })
       })
       ;(res.resolved || []).forEach(function (r) { state.resolved[r.code] = r })
       state.items.forEach(function (it) {
         var r = state.resolved[it.code]
-        if (r && canResolve(it)) applyResolved(it, r)
+        if (r && canResolve(it) && it.origNeedsActor) applyResolved(it, r)
       })
       refreshStatuses()
       renderTable()
@@ -1218,6 +1322,7 @@
         } else {
           var failed = list.length - list.filter(function (x) { return x.ok }).length
           toast('已查询 ' + list.length + ' 个番号' + (res.viaProxy ? '（经系统代理）' : '') +
+            (noActor ? '（其中 ' + noActor + ' 个未标注演员保持原名）' : '') +
             (failed ? '，' + failed + ' 个未查到，原因见各行状态' : ''))
         }
       }
@@ -1242,7 +1347,7 @@
       ;(list || []).forEach(function (res) { state.resolved[res.code] = res })
       state.items.forEach(function (it) {
         var r = state.resolved[it.code]
-        if (r && canResolve(it)) applyResolved(it, r)
+        if (r && canResolve(it) && it.origNeedsActor) applyResolved(it, r)
       })
       refreshStatuses()
       renderTable()
@@ -1297,6 +1402,74 @@
     updateSummary()
   }
 
+  function removeItem(it) {
+    if (!it || state.busy) return
+    var vis = visibleItems()
+    var pos = vis.indexOf(it)
+    var nextFocusId = ''
+    if (pos >= 0) {
+      if (pos + 1 < vis.length) nextFocusId = vis[pos + 1].id
+      else if (pos - 1 >= 0) nextFocusId = vis[pos - 1].id
+    }
+    state.items = state.items.filter(function (x) { return x.id !== it.id })
+    delete state.edits[it.oldPath]
+    var itemKey = normPathKey(it.oldPath)
+    var hasRemainingChild = it.isDir && state.items.some(function (x) {
+      return normPathKey(x.oldPath).indexOf(itemKey + '\\') === 0
+    })
+    var matchedRawPath = ''
+    if (!hasRemainingChild) {
+      state.paths = state.paths.filter(function (p) {
+        if (normPathKey(p) === itemKey) {
+          if (!matchedRawPath) matchedRawPath = p
+          return false
+        }
+        return true
+      })
+      if (matchedRawPath) {
+        $('paths').value = state.paths.join(' | ')
+      }
+      state.roots = state.roots.filter(function (r) {
+        return normPathKey(r) !== itemKey
+      })
+    }
+    state.excluded[it.id] = { id: it.id, oldPath: it.oldPath, oldName: it.oldName, rawPath: matchedRawPath }
+    refreshStatuses()
+    renderTable()
+    if (nextFocusId && rowEls[nextFocusId]) {
+      var nextBtn = rowEls[nextFocusId].querySelector('button[data-act="remove"]')
+      if (nextBtn) nextBtn.focus({ preventScroll: true })
+    } else if (!$('btnRestoreExcluded').hidden) {
+      $('btnRestoreExcluded').focus({ preventScroll: true })
+    }
+    toast('已移出列表（不改名，不删原文件）：' + it.oldName)
+  }
+
+  function restoreExcluded() {
+    if (state.busy) return
+    var keys = Object.keys(state.excluded)
+    if (!keys.length) return
+    var pathsChanged = false
+    keys.forEach(function (k) {
+      var entry = state.excluded[k]
+      if (!entry || !entry.rawPath) return
+      var ek = normPathKey(entry.rawPath)
+      var exists = state.paths.some(function (p) { return normPathKey(p) === ek })
+      if (!exists) {
+        state.paths.push(entry.rawPath)
+        pathsChanged = true
+      }
+    })
+    if (pathsChanged) $('paths').value = state.paths.join(' | ')
+    state.excluded = {}
+    if (state.paths.length) {
+      scanPaths(state.paths)
+    } else {
+      renderTable()
+    }
+    toast('已恢复移出的条目')
+  }
+
   // ---------------- 执行 ----------------
 
   async function doExecute() {
@@ -1331,19 +1504,20 @@
       if (res.logPath) state.lastLogPath = res.logPath
       $('btnOpenLog').style.display = state.lastLogPath ? '' : 'none'
       // 改成功的不再记手改：同一路径以后出现别的文件时不套用旧名字；失败 / 跳过的保留
-      // 若直接选中的文件、文件夹或其父文件夹被改名，同步更新目标路径后再刷新，避免提示「无效路径」
-      function normPathKey(p) {
-        return String(p || '').replace(/[\\/]+/g, '\\').replace(/\\+$/, '').toLowerCase()
-      }
+      // 选中一批文件且全部处理完成后直接清空顶部路径与预览；否则保留目录或未完成条目并刷新
       var renamedMap = {}
+      var renamedFiles = {}
       var renamedDirs = []
       ;(res.items || []).forEach(function (r) {
         if (r.status === 'ok') {
           delete state.edits[r.oldPath]
+          var k = normPathKey(r.oldPath)
+          var orig = state.items.find(function (it) { return it.id === r.id })
+          if (orig && !orig.isDir) {
+            renamedFiles[k] = true
+          }
           if (r.newPath) {
-            var k = normPathKey(r.oldPath)
             renamedMap[k] = r.newPath
-            var orig = state.items.find(function (it) { return it.id === r.id })
             if (orig && orig.isDir) {
               renamedDirs.push({ oldKey: k, oldRaw: r.oldPath, newRaw: r.newPath })
             }
@@ -1351,8 +1525,18 @@
         }
       })
       renamedDirs.sort(function (a, b) { return b.oldKey.length - a.oldKey.length })
-      var pathsChanged = false
-      state.paths = state.paths.map(function (p) {
+      var remainingPaths = []
+      for (var pi = 0; pi < state.paths.length; pi++) {
+        var p = state.paths[pi]
+        var pk = normPathKey(p)
+        var origItem = state.items.find(function (it) { return normPathKey(it.oldPath) === pk })
+        if (renamedFiles[pk]) continue
+        if (res.success > 0 && origItem && !origItem.isDir && origItem.status === 'ok' && !origItem.needsActor) continue
+        if (res.success > 0 && !origItem) {
+          var clean = String(p || '').trim().replace(/^"+|"+$/g, '').trim()
+          var isDir = await invoke('cmd_is_dir', { path: clean }).catch(function () { return false })
+          if (!isDir) continue
+        }
         var cur = p
         var exact = renamedMap[normPathKey(cur)]
         if (exact) cur = exact
@@ -1367,12 +1551,26 @@
             curKey = normPathKey(cur)
           }
         }
-        if (cur !== p) pathsChanged = true
-        return cur
-      })
-      if (pathsChanged) $('paths').value = state.paths.join(' | ')
-      // 自动刷新：改完的变成「已合规」，失败的手改保留
-      await scanPaths(state.paths, true)
+        remainingPaths.push(cur)
+      }
+      var handoffPaths = []
+      if (remainingPaths.length) {
+        handoffPaths = remainingPaths.slice()
+      } else {
+        Object.keys(renamedMap).forEach(function (k) {
+          var np = renamedMap[k]
+          if (np && handoffPaths.indexOf(np) < 0) handoffPaths.push(np)
+        })
+      }
+      if (handoffPaths.length) state.lastHandoffPaths = handoffPaths
+      if (!remainingPaths.length) {
+        clearWorkspace()
+      } else {
+        state.paths = remainingPaths
+        $('paths').value = state.paths.join(' | ')
+        await scanPaths(state.paths, true)
+      }
+      if (handoffPaths.length) state.lastHandoffPaths = handoffPaths
       showSummary(res)
     } catch (err) {
       toast('执行出错：' + String(err))
@@ -1399,6 +1597,10 @@
     if (!h) h = '<div>全部按计划完成。</div>'
     $('sumList').innerHTML = h
     $('btnSumLog').style.display = res.logPath ? '' : 'none'
+    var sumClsBtn = $('btnSumToClassify')
+    if (sumClsBtn) {
+      sumClsBtn.style.display = (window !== window.parent && state.lastHandoffPaths.length > 0) ? '' : 'none'
+    }
     $('sumDialog').showModal()
   }
 
@@ -1499,21 +1701,30 @@
     $('btnCancel').style.display = cancellable ? '' : 'none'
     $('progWrap').classList.toggle('show', cancellable)
     ;['btnScan', 'btnPickDir', 'btnPickFiles', 'btnClear', 'btnDb', 'btnOpenData', 'paths'].forEach(function (id) { $(id).disabled = on })
-    document.querySelectorAll('#modeSegment .seg-btn, .opts input, .sel-actions .pill-btn, .sel-actions input, #statusFilter')
+    document.querySelectorAll('#modeSegment .seg-btn, .opts input, .opts select, .sel-actions .pill-btn, .sel-actions input, #statusFilter, #tbody .row-del')
       .forEach(function (el) { el.disabled = on })
     if (kind === 'exec') {
       setFoot('正在改名…')
       setProgress(0, 100, '准备执行…')
     } else if (kind === 'lookup') {
+      var codes = lookupCodes()
+      var hasFc2 = codes.some(isFc2Code)
+      var hasJav = codes.some(function (c) { return !isFc2Code(c) })
+      var lsrc = currentLookupSource()
+      var srcHint = !hasJav || lsrc === 'javdb_only' ? 'JavDB'
+        : lsrc === 'javdb_first' ? 'JavDB / JavBus'
+        : lsrc === 'javbus_first' ? 'JavBus / JavDB'
+        : (hasFc2 ? 'JavBus / JavDB' : 'JavBus')
       setFoot('正在查询演员…')
-      setProgress(0, 100, '正在连接 JavBus…')
+      setProgress(0, 100, '正在连接 ' + srcHint + '…')
     }
     updateSummary()
   }
 
   function handleLookupProgress(p) {
     if (state.busy !== 'lookup' || !p) return
-    setProgress(p.done || 0, p.total || 0, '查询演员 ' + (p.done || 0) + ' / ' + (p.total || 0) + (p.code ? '：' + p.code : ''))
+    setProgress(p.done || 0, p.total || 0, '查询演员 ' + (p.done || 0) + ' / ' + (p.total || 0) +
+      (p.source ? ' [' + p.source + ']' : '') + (p.code ? '：' + p.code : ''))
   }
 
   function handleExecProgress(p) {
@@ -1542,28 +1753,34 @@
     $(id).addEventListener('change', onOptionChanged)
   })
   $('optLog').addEventListener('change', saveConfig)
+  $('optLookupSource').addEventListener('change', function () {
+    syncLookupUi()
+    saveConfig()
+  })
 
   $('btnPickDir').addEventListener('click', function () {
     pickWithGuard(function () { return invoke('cmd_pick_folder', { title: '选择要整理的文件夹' }) }).then(function (dir) {
-      if (dir) { setPaths([dir]); scanPaths([dir]) }
+      if (dir) { state.excluded = {}; setPaths([dir]); scanPaths([dir]) }
     }).catch(function () {})
   })
   $('btnPickFiles').addEventListener('click', function () {
     pickWithGuard(function () { return invoke('cmd_pick_files', { title: '选择要改名的视频文件' }) }).then(function (list) {
-      if (list && list.length) { setPaths(list); scanPaths(list) }
+      if (list && list.length) { state.excluded = {}; setPaths(list); scanPaths(list) }
     }).catch(function () {})
   })
   $('btnScan').addEventListener('click', function () {
     var paths = parsePathsInput()
     if (!paths.length) { toast('请先选择或拖入路径'); return }
+    if (paths.map(normPathKey).join('\n') !== state.paths.map(normPathKey).join('\n')) {
+      state.excluded = {}
+    }
     setPaths(paths)
     scanPaths(paths)
   })
   $('paths').addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !isImeKey(e)) { e.preventDefault(); $('btnScan').click() }
   })
-  $('btnClear').addEventListener('click', function () {
-    if (state.busy) return
+  function clearWorkspace() {
     setPaths([])
     state.scanned = false
     state.roots = []
@@ -1574,9 +1791,30 @@
     state.scanError = ''
     // 手改与在线查询结果都是针对上一批文件的，一并清掉
     state.edits = {}
+    state.excluded = {}
     state.resolved = {}
     state.looked = {}
     renderTable()
+  }
+
+  function sendToClassify() {
+    var paths = state.lastHandoffPaths.length ? state.lastHandoffPaths : state.paths
+    if (!paths || !paths.length) { toast('没有可传递的路径'); return }
+    if (window === window.parent) { toast('请在 FilmBox 主窗口内使用跨工具跳转'); return }
+    if ($('sumDialog').open) $('sumDialog').close()
+    try {
+      window.parent.postMessage({
+        type: 'devbox-handoff',
+        targetTool: 'video-classify',
+        paths: paths.slice()
+      }, window.location.origin)
+    } catch (_) {}
+  }
+
+  $('btnClear').addEventListener('click', function () {
+    if (state.busy) return
+    state.lastHandoffPaths = []
+    clearWorkspace()
   })
 
   $('kw').addEventListener('input', function () {
@@ -1595,6 +1833,7 @@
   $('chkHead').addEventListener('change', function () { setAll(this.checked) })
   $('btnSelAll').addEventListener('click', function () { setAll(true) })
   $('btnSelNone').addEventListener('click', function () { setAll(false) })
+  $('btnRestoreExcluded').addEventListener('click', restoreExcluded)
   $('btnSelReady').addEventListener('click', function () {
     visibleItems().forEach(function (it) {
       if (!tickable(it)) return
@@ -1613,6 +1852,8 @@
     setFoot('正在取消…', 'warn')
   })
   $('btnNoticeClose').addEventListener('click', function () { $('notice').classList.remove('show') })
+  $('btnToClassify').addEventListener('click', sendToClassify)
+  $('btnSumToClassify').addEventListener('click', sendToClassify)
   $('btnOpenData').addEventListener('click', function () { invoke('rename_open_data_dir').catch(function () {}) })
   $('btnOpenLog').addEventListener('click', function () { invoke('rename_open_data_dir').catch(function () {}) })
   $('btnSumLog').addEventListener('click', function () {
@@ -1659,7 +1900,9 @@
     var btn = e.target.closest('button[data-act]')
     if (!btn) return
     var act = btn.getAttribute('data-act')
-    if (act === 'restore') {
+    if (act === 'remove') {
+      removeItem(byId[btn.getAttribute('data-id')])
+    } else if (act === 'restore') {
       restoreItem(byId[btn.getAttribute('data-id')])
     } else if (act === 'save-actor') {
       var line = btn.closest('.actor-line')
@@ -1740,6 +1983,7 @@
         toast('正在处理中，请等待完成或取消后再拖入')
         return
       }
+      state.excluded = {}
       setPaths(d.paths)
       scanPaths(d.paths)
     }
@@ -1752,7 +1996,7 @@
     try {
       applyCfg(await invoke('rename_get_config'))
     } catch (_) {
-      applyCfg({ mode: 'auto', recursive: true, renameDirs: true, stripMarkers: true, allFiles: false, writeLog: true, lastDir: '' })
+      applyCfg({ mode: 'auto', lookupSource: 'javdb_first', recursive: true, renameDirs: true, stripMarkers: true, allFiles: false, writeLog: true, lastDir: '' })
     }
     var last = state.cfg.lastDir || ''
     if (last && await invoke('cmd_is_dir', { path: last }).catch(function () { return false })) {

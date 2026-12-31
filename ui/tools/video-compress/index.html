@@ -1,0 +1,2646 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>视频压缩</title>
+<style>
+  :root {
+    color-scheme: light;
+    interpolate-size: allow-keywords;
+    --canvas: #f5f5f7;
+    --bg: #ffffff;
+    --bg-soft: #f2f2f7;
+    --bg-hover: rgba(0, 0, 0, 0.032);
+    --bar-bg: rgba(245, 245, 247, 0.88);
+    --seg-bg: rgba(118, 118, 128, 0.12);
+    --seg-active: #ffffff;
+    --head-bg: #f6f7fa;
+    --head-hover: #eef0f5;
+    --border: rgba(0, 0, 0, 0.10);
+    --card-border: rgba(0, 0, 0, 0.08);
+    --divider: rgba(0, 0, 0, 0.06);
+    --text-1: #1d1d1f;
+    --text-2: #515154;
+    --text-3: #86868b;
+    --primary: #007aff;
+    --primary-hover: #0066d6;
+    --focus-ring: rgba(0, 122, 255, 0.24);
+    --green: #1d8348;
+    --green-bg: rgba(52, 199, 89, 0.12);
+    --green-bd: rgba(52, 199, 89, 0.32);
+    --blue-bg: rgba(0, 122, 255, 0.11);
+    --blue-bd: rgba(0, 122, 255, 0.26);
+    --amber: #b45309;
+    --amber-bg: rgba(255, 149, 0, 0.12);
+    --amber-bd: rgba(255, 149, 0, 0.30);
+    --red: #d70015;
+    --red-bg: rgba(255, 59, 48, 0.11);
+    --red-bd: rgba(255, 59, 48, 0.30);
+    --purple: #5856d6;
+    --purple-bg: rgba(88, 86, 214, 0.11);
+    --purple-bd: rgba(88, 86, 214, 0.28);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.035);
+    --pop-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+    --scroll-thumb: rgba(0, 0, 0, 0.22);
+    --scroll-track: transparent;
+    --mono: "SF Mono", Consolas, "Cascadia Mono", "Microsoft YaHei", monospace;
+    accent-color: var(--primary);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #1c1c1e;
+    --bg: #2c2c2e;
+    --bg-soft: #242426;
+    --bg-hover: rgba(255, 255, 255, 0.05);
+    --bar-bg: rgba(34, 34, 36, 0.90);
+    --seg-bg: rgba(118, 118, 128, 0.24);
+    --seg-active: #3a3a3c;
+    --head-bg: #323236;
+    --head-hover: #3a3a3f;
+    --border: rgba(255, 255, 255, 0.12);
+    --card-border: rgba(255, 255, 255, 0.09);
+    --divider: rgba(255, 255, 255, 0.07);
+    --text-1: #f5f5f7;
+    --text-2: #aeaeb2;
+    --text-3: #8e8e93;
+    --primary: #0a84ff;
+    --primary-hover: #2492ff;
+    --focus-ring: rgba(10, 132, 255, 0.32);
+    --green: #30d158;
+    --green-bg: rgba(48, 209, 88, 0.16);
+    --green-bd: rgba(48, 209, 88, 0.34);
+    --blue-bg: rgba(10, 132, 255, 0.18);
+    --blue-bd: rgba(10, 132, 255, 0.35);
+    --amber: #ff9f0a;
+    --amber-bg: rgba(255, 159, 10, 0.16);
+    --amber-bd: rgba(255, 159, 10, 0.34);
+    --red: #ff453a;
+    --red-bg: rgba(255, 69, 58, 0.16);
+    --red-bd: rgba(255, 69, 58, 0.34);
+    --purple: #818cf8;
+    --purple-bg: rgba(129, 140, 248, 0.16);
+    --purple-bd: rgba(129, 140, 248, 0.34);
+    --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    --pop-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+    --scroll-thumb: rgba(255, 255, 255, 0.24);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    color: var(--text-1);
+    background: var(--canvas);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+  }
+
+  /* ---------- Topbar ---------- */
+  header.topbar {
+    height: 44px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--bar-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    user-select: none;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: linear-gradient(145deg, #007aff, #5856d6);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    box-shadow: 0 2px 6px rgba(0, 122, 255, 0.28);
+    flex-shrink: 0;
+  }
+  .brand h1 { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+  .brand-sub { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .top-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .env-pill {
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .env-pill.ok { color: var(--green); border-color: var(--green-bd); background: var(--green-bg); }
+  .env-pill.bad { color: var(--red); border-color: var(--red-bd); background: var(--red-bg); }
+
+  /* ---------- Views & Scroll Area ---------- */
+  .workspace-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .workspace-view.hidden { display: none; }
+
+  .scroll-area {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+  @supports not (scrollbar-color: auto) {
+    .scroll-area::-webkit-scrollbar { width: 8px; height: 8px; }
+    .scroll-area::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+    .scroll-area::-webkit-scrollbar-track { background: var(--scroll-track); }
+  }
+
+  .card {
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    padding: 11px 13px;
+  }
+  .card-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 9px;
+    flex-wrap: wrap;
+  }
+  .card-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* ---------- Controls & Form Elements ---------- */
+  .import-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .chk-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-2);
+    cursor: pointer;
+    user-select: none;
+  }
+  .chk-inline input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+  }
+  .drag-hint {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--text-3);
+  }
+
+  .divider-line {
+    height: 1px;
+    background: var(--divider);
+    margin: 10px 0;
+  }
+
+  /* Native Segmented Radio (Modern Web Guidance) */
+  .seg-radio {
+    display: inline-flex;
+    align-items: center;
+    padding: 2.5px;
+    border-radius: 9px;
+    background: var(--seg-bg);
+    border: 0;
+    gap: 2px;
+  }
+  .seg-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 25px;
+    padding: 0 11px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-2);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background .14s ease, color .14s ease, box-shadow .14s ease;
+  }
+  .seg-opt:hover { color: var(--text-1); }
+  .seg-opt:has(:checked) {
+    background: var(--seg-active);
+    color: var(--text-1);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.09);
+  }
+  .seg-opt:has(:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+  .seg-opt:has(:disabled) {
+    opacity: .5;
+    cursor: not-allowed;
+  }
+
+  .out-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .out-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .out-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+    flex-shrink: 0;
+  }
+  .out-subpanel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: var(--bg-soft);
+    border: 1px solid var(--divider);
+  }
+  .out-subpanel[hidden] { display: none; }
+  .field-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .field-row label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-2);
+    flex-shrink: 0;
+  }
+  input[type="text"],
+  input[type="search"],
+  select {
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--text-1);
+    background: var(--bg);
+    outline: none;
+    font-family: inherit;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  input[type="text"]:focus,
+  input[type="search"]:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  input[type="text"]::placeholder { color: var(--text-3); }
+  .grow-input { flex: 1; min-width: 180px; }
+  .short-input { width: 140px; }
+  .example-hint {
+    font-size: 11px;
+    color: var(--text-3);
+    font-family: var(--mono);
+  }
+  .safety-tip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--amber);
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-bd);
+    border-radius: 8px;
+    padding: 4px 10px;
+  }
+  .safety-tip[hidden] { display: none; }
+
+  /* ---------- Select (Modern Web Guidance: base-select) ---------- */
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    cursor: pointer;
+    background: var(--bg);
+  }
+  select:hover:not(:disabled) { background: var(--head-hover); }
+  select:focus-visible {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  select:disabled { opacity: .5; cursor: not-allowed; }
+  select::picker-icon {
+    color: var(--text-3);
+    font-size: 10px;
+    transition: transform .22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  select:open::picker-icon { transform: rotate(180deg); }
+  select::picker(select) {
+    background: var(--bg);
+    color: var(--text-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px;
+    margin-top: 4px;
+    min-width: anchor-size(width);
+    box-shadow: var(--pop-shadow);
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: display .18s, overlay .18s, opacity .18s ease, transform .18s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-behavior: allow-discrete;
+  }
+  select:open::picker(select) { opacity: 1; transform: translateY(0); }
+  @starting-style {
+    select:open::picker(select) { opacity: 0; transform: translateY(-4px); }
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    color: var(--text-1);
+    background: transparent;
+    cursor: pointer;
+  }
+  select option:hover { background: var(--bg-hover); }
+  select option:checked {
+    font-weight: 600;
+    background: var(--blue-bg);
+    color: var(--primary);
+  }
+  select option::checkmark { color: var(--primary); font-size: 11px; }
+  @media (prefers-reduced-motion: reduce) {
+    select::picker(select),
+    select::picker-icon { transition: none !important; }
+  }
+
+  /* ---------- Preset & Encode Params Grid ---------- */
+  .preset-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .preset-bar select { min-width: 240px; }
+  .preset-right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+
+  .params-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px 12px;
+    align-items: end;
+  }
+  .param-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .param-cell label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .param-cell select,
+  .param-cell input[type="text"] {
+    width: 100%;
+    min-width: 0;
+  }
+  .param-cell.quality-cell {
+    grid-column: span 2;
+  }
+  @media (max-width: 620px) {
+    .param-cell.quality-cell { grid-column: span 1; }
+  }
+
+  /* Range Slider (Modern Web Guidance) */
+  .quality-val-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--primary);
+    background: var(--blue-bg);
+    padding: 1px 7px;
+    border-radius: 999px;
+  }
+  .slider-wrap {
+    height: 30px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .slider-edge {
+    font-size: 10.5px;
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+  input[type="range"] {
+    --slider-track-size: 6px;
+    --slider-thumb-size: 16px;
+    --slider-track-radius: 999px;
+    --slider-thumb-radius: 50%;
+    --slider-track-color: var(--seg-bg);
+    --slider-fill-color: var(--primary);
+    --slider-thumb-color: #ffffff;
+    --attr-min: 14;
+    --attr-max: 45;
+    --control-value: 26;
+    --slider-progress: calc(
+      (var(--control-value) - var(--attr-min)) / (var(--attr-max) - var(--attr-min)) * 100%
+    );
+    appearance: none;
+    flex: 1;
+    min-width: 80px;
+    block-size: 28px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    block-size: var(--slider-track-size);
+    border: 0;
+    border-radius: var(--slider-track-radius);
+    background: linear-gradient(
+      to right,
+      var(--slider-fill-color) var(--slider-progress),
+      var(--slider-track-color) var(--slider-progress)
+    );
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    inline-size: var(--slider-thumb-size);
+    block-size: var(--slider-thumb-size);
+    margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+    border: 2px solid var(--slider-fill-color);
+    border-radius: var(--slider-thumb-radius);
+    background: var(--slider-thumb-color);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  }
+  input[type="range"]::-moz-range-track {
+    block-size: var(--slider-track-size);
+    border: 0;
+    border-radius: var(--slider-track-radius);
+    background: var(--slider-track-color);
+  }
+  input[type="range"]::-moz-range-progress {
+    block-size: var(--slider-track-size);
+    border-radius: var(--slider-track-radius);
+    background: var(--slider-fill-color);
+  }
+  input[type="range"]::-moz-range-thumb {
+    inline-size: var(--slider-thumb-size);
+    block-size: var(--slider-thumb-size);
+    border: 2px solid var(--slider-fill-color);
+    border-radius: var(--slider-thumb-radius);
+    background: var(--slider-thumb-color);
+  }
+  input[type="range"]:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* Accordion / Details (Modern Web Guidance) */
+  details.adv-details {
+    margin-top: 10px;
+    border-top: 1px solid var(--divider);
+    padding-top: 8px;
+  }
+  details.adv-details > summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+    cursor: pointer;
+    user-select: none;
+    padding: 3px 6px;
+    margin-left: -6px;
+    border-radius: 6px;
+    transition: background .14s, color .14s;
+  }
+  details.adv-details > summary::-webkit-details-marker { display: none; }
+  details.adv-details > summary:hover { background: var(--bg-hover); color: var(--text-1); }
+  details.adv-details > summary:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+  details.adv-details > summary::before {
+    content: "";
+    inline-size: 10px;
+    block-size: 10px;
+    flex-shrink: 0;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.2 6 7.7 9.5 4.2' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
+    rotate: -90deg;
+  }
+  details.adv-details[open] > summary::before { rotate: 0deg; }
+  @media (prefers-reduced-motion: no-preference) {
+    details.adv-details > summary::before { transition: rotate 0.2s ease; }
+  }
+  details.adv-details::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+  }
+  details.adv-details:not([open])::details-content { block-size: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    details.adv-details::details-content {
+      transition: block-size .24s ease, content-visibility .24s ease, display .24s ease;
+      transition-behavior: allow-discrete;
+    }
+  }
+  .adv-body {
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .adv-checks {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  /* ---------- Queue Card ---------- */
+  .queue-card {
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+  }
+  .queue-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--head-bg);
+    border-bottom: 1px solid var(--divider);
+    font-size: 11.5px;
+    color: var(--text-2);
+    flex-wrap: wrap;
+  }
+  .queue-head strong { font-size: 12px; color: var(--text-1); }
+  .queue-stats { font-size: 11.5px; color: var(--text-3); }
+  .queue-stats b { color: var(--text-1); font-weight: 600; }
+  .queue-actions {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  .q-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 12px;
+    border-top: 1px solid var(--divider);
+    transition: background .12s, opacity .12s;
+  }
+  .q-row:first-child { border-top: none; }
+  .q-row:hover { background: var(--bg-hover); }
+  .q-row.unchecked { opacity: .52; }
+  .q-chk {
+    margin-top: 3px;
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .q-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .q-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .q-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .q-meta {
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .q-dest {
+    font-size: 11px;
+    color: var(--text-2);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .q-dest-path {
+    font-family: var(--mono);
+    color: var(--text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .q-prog {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .q-prog progress {
+    flex: 1;
+    max-width: 340px;
+    height: 5px;
+  }
+  .q-prog-text {
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--primary);
+    white-space: nowrap;
+  }
+  .q-res {
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  .q-res.ok { color: var(--green); }
+  .q-res.larger { color: var(--amber); }
+  .q-res.err { color: var(--red); }
+  .q-res.muted { color: var(--text-3); }
+
+  .q-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .badge.rec { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-bd); }
+  .badge.av1 { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); }
+  .badge.low { background: var(--purple-bg); color: var(--purple); border: 1px solid var(--purple-bd); }
+  .badge.run { background: var(--blue-bg); color: var(--primary); border: 1px solid var(--blue-bd); }
+  .badge.done { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-bd); }
+  .badge.err { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-bd); }
+  .badge.skip { background: var(--seg-bg); color: var(--text-3); border: 1px solid var(--border); }
+  .badge.warn { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); }
+
+  .empty {
+    text-align: center;
+    color: var(--text-3);
+    padding: 40px 20px;
+    font-size: 12.5px;
+    line-height: 1.9;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+  }
+  .empty .big { font-size: 32px; display: block; margin-bottom: 6px; opacity: .6; }
+
+  /* ---------- Progress (Modern Web Guidance) ---------- */
+  progress {
+    appearance: none;
+    border: 0 solid;
+    border-radius: 999px;
+    overflow: clip;
+    background: var(--seg-bg);
+    container-type: inline-size;
+    --progress-bar-indeterminate-size: 28%;
+    --progress-bar-indeterminate-animation-duration: 1.4s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    progress { --progress-bar-indeterminate-animation-duration: 8s; }
+  }
+  progress::-webkit-progress-bar { background: transparent; }
+  progress::-webkit-progress-value {
+    background: var(--primary);
+    border-radius: 999px;
+    transition: inline-size 0.25s ease;
+    animation: var(--progress-bar-animation, none);
+  }
+  progress::-moz-progress-bar {
+    background: var(--primary);
+    border-radius: 999px;
+    transition: inline-size 0.25s ease;
+    animation: var(--progress-bar-animation, none);
+  }
+  progress:indeterminate {
+    --progress-bar-animation: progress-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear;
+  }
+  @keyframes progress-indeterminate {
+    from, to {
+      inline-size: var(--progress-bar-indeterminate-size);
+      margin-right: auto;
+    }
+    from { translate: -100%; }
+    to { translate: 100cqi; }
+  }
+
+  .prog-wrap {
+    display: none;
+    padding: 8px 16px 4px;
+    border-top: 1px solid var(--divider);
+    background: var(--canvas);
+    flex-shrink: 0;
+  }
+  .prog-wrap.show { display: block; }
+  .prog-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 5px;
+    font-size: 11.5px;
+    color: var(--text-2);
+  }
+  #batchProgLabel {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .prog-pct {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--primary);
+  }
+  .prog-wrap progress {
+    width: 100%;
+    height: 6px;
+    display: block;
+  }
+
+  /* ---------- Buttons & Footer ---------- */
+  .btn,
+  .sm-btn {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--text-1);
+    white-space: nowrap;
+    transition: background .15s, transform .1s;
+  }
+  .sm-btn {
+    height: 24px;
+    padding: 0 9px;
+    font-size: 11px;
+    border-radius: 6px;
+  }
+  .btn:hover:not(:disabled),
+  .sm-btn:hover:not(:disabled) { background: var(--head-hover); }
+  .btn:active:not(:disabled),
+  .sm-btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn.primary {
+    background: var(--primary);
+    border-color: transparent;
+    color: #fff;
+    padding: 0 16px;
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 122, 255, 0.30);
+  }
+  .btn.primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn.danger,
+  .sm-btn.danger {
+    background: var(--red);
+    border-color: transparent;
+    color: #fff;
+  }
+  .sm-btn.del:hover:not(:disabled) {
+    background: var(--red-bg);
+    color: var(--red);
+    border-color: var(--red-bd);
+  }
+  .btn:disabled,
+  .sm-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn:focus-visible,
+  .sm-btn:focus-visible,
+  .pill-btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
+  .pill-btn {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .14s, color .14s;
+  }
+  .pill-btn:hover:not(:disabled) { background: var(--head-hover); color: var(--text-1); }
+  .pill-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .hist-toggle { color: var(--text-1); }
+  .hist-toggle.active {
+    border-color: var(--blue-bd);
+    background: var(--blue-bg);
+    color: var(--primary);
+  }
+
+  footer {
+    flex-shrink: 0;
+    padding: 10px 16px;
+    border-top: 1px solid var(--divider);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bar-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+  footer .info {
+    font-size: 11.5px;
+    color: var(--text-3);
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  footer .info.warn { color: var(--red); }
+  footer .info.ok { color: var(--green); }
+
+  /* ---------- History Page ---------- */
+  .hist-page {
+    flex: 1;
+    min-height: 0;
+    display: none;
+    flex-direction: column;
+    padding: 14px 16px 16px;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .hist-page.show { display: flex; }
+  .hist-summary {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    font-size: 12px;
+    color: var(--text-2);
+    flex-shrink: 0;
+  }
+  .hist-summary b { color: var(--text-1); font-weight: 600; }
+  .hist-summary .saved-hi { color: var(--green); font-weight: 700; }
+  .hist-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+  }
+  .hist-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--head-bg);
+    border-bottom: 1px solid var(--divider);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-1);
+    flex-shrink: 0;
+  }
+  .hist-head .hist-sub { font-size: 11px; font-weight: 400; color: var(--text-3); }
+  .hist-head .hist-actions { margin-left: auto; display: inline-flex; gap: 5px; }
+  .hist-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+  .hist-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    border-top: 1px solid var(--divider);
+    font-size: 12px;
+  }
+  .hist-row:first-child { border-top: none; }
+  .hist-row:hover { background: var(--bg-hover); }
+  .hist-row.missing { opacity: .62; }
+  .hist-main { flex: 1; min-width: 0; }
+  .hist-name {
+    font-weight: 600;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hist-meta {
+    font-size: 11px;
+    color: var(--text-3);
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--mono);
+  }
+  .hist-row-btns { display: inline-flex; gap: 4px; flex-shrink: 0; }
+  .hist-empty {
+    padding: 48px 16px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  .badge.missing { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-bd); }
+
+  /* ---------- Modal Dialog (Modern Web Guidance) ---------- */
+  dialog.modal {
+    margin: auto;
+    width: min(380px, calc(100vw - 32px));
+    padding: 18px;
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    background: var(--bg);
+    color: var(--text-1);
+    box-shadow: var(--pop-shadow);
+  }
+  dialog:modal { overscroll-behavior: contain; }
+  dialog::backdrop {
+    background: rgba(0, 0, 0, 0.36);
+    backdrop-filter: blur(4px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  dialog.modal h2 {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+  .modal-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 12px;
+  }
+  .modal-field label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  /* ---------- Toast ---------- */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 60px;
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(29, 29, 31, .92);
+    color: #fff;
+    font-size: 12px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    box-shadow: var(--pop-shadow);
+    opacity: 0;
+    transition: all .2s;
+    pointer-events: none;
+    max-width: 80%;
+    text-align: center;
+    z-index: 60;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon" aria-hidden="true">🗜</span>
+    <h1>视频压缩</h1>
+    <span class="brand-sub">参照 HandBrake 工作流 · QSV 硬件批量压缩</span>
+  </div>
+  <div class="top-right">
+    <button type="button" class="pill-btn hist-toggle" id="btnHistory" aria-pressed="false" title="查看最近压缩记录与累计节省空间">压缩记录 <span id="histCount"></span></button>
+    <span class="env-pill" id="envPill">FFmpeg 检测中…</span>
+  </div>
+</header>
+
+<div id="compressView" class="workspace-view">
+  <div class="scroll-area">
+
+    <!-- 卡片 1：导入与输出目录设置（核心） -->
+    <section class="card" aria-label="导入与输出目录设置">
+      <div class="import-row">
+        <button type="button" class="btn" id="btnPickFiles">选择文件…</button>
+        <button type="button" class="btn" id="btnPickFolder">选择文件夹…</button>
+        <button type="button" class="btn" id="btnAddFiles" title="保留当前列表并追加视频">追加…</button>
+        <button type="button" class="btn" id="btnClearList">清空</button>
+        <label class="chk-inline" title="选择文件夹或拖入文件夹时是否递归扫描子文件夹">
+          <input type="checkbox" id="chkRecursive" checked>
+          <span>扫描子目录</span>
+        </label>
+        <span class="drag-hint">支持直接拖入视频文件或文件夹</span>
+      </div>
+
+      <div class="divider-line"></div>
+
+      <div class="out-box">
+        <div class="out-header">
+          <span class="out-label">输出位置</span>
+          <div class="seg-radio" role="radiogroup" aria-label="视频输出位置">
+            <label class="seg-opt">
+              <input type="radio" class="visually-hidden" name="outputMode" value="source" checked>
+              <span>输出到源文件夹</span>
+            </label>
+            <label class="seg-opt">
+              <input type="radio" class="visually-hidden" name="outputMode" value="dir">
+              <span>输出到指定文件夹</span>
+            </label>
+          </div>
+          <label class="chk-inline" style="margin-left:auto;" title="开启后压制前会在源文件同目录创建 .filmbox.lock 占位锁，台式机与笔记本同时扫描同一共享目录时自动抢单不重复，完成自动解锁（支持心跳防死锁）">
+            <input type="checkbox" id="chkSharedLock" checked>
+            <span>多机共享抢锁 (.lock)</span>
+          </label>
+        </div>
+
+        <!-- 子面板 A：输出到源文件夹 -->
+        <div class="out-subpanel" id="outSourcePanel">
+          <div class="field-row">
+            <label>处理方式</label>
+            <div class="seg-radio" role="radiogroup" aria-label="输出到源文件夹的方式">
+              <label class="seg-opt">
+                <input type="radio" class="visually-hidden" name="sourceMode" value="suffix" checked>
+                <span>追加后缀</span>
+              </label>
+              <label class="seg-opt">
+                <input type="radio" class="visually-hidden" name="sourceMode" value="replace">
+                <span>安全替换原文件</span>
+              </label>
+              <label class="seg-opt">
+                <input type="radio" class="visually-hidden" name="sourceMode" value="subfolder">
+                <span>源目录子文件夹</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field-row" id="suffixRow">
+            <label for="optSuffix">文件名后缀</label>
+            <input type="text" id="optSuffix" class="short-input" value="_av1" placeholder="_av1">
+            <span class="example-hint" id="suffixExample">示例：电影_av1.mp4</span>
+          </div>
+
+          <div class="field-row" id="subfolderRow" hidden>
+            <label for="optSubfolder">子文件夹名</label>
+            <input type="text" id="optSubfolder" class="short-input" value="Compressed" placeholder="Compressed">
+            <span class="example-hint" id="subfolderExample">示例：源目录\Compressed\电影.mp4</span>
+          </div>
+
+          <div class="safety-tip" id="replaceTip" hidden>
+            <span>🛡 先编码为临时文件并校验画轨与时长，确认完整后再将原文件移入回收站并改名替换</span>
+          </div>
+        </div>
+
+        <!-- 子面板 B：输出到指定文件夹 -->
+        <div class="out-subpanel" id="outDirPanel" hidden>
+          <div class="field-row">
+            <label for="optOutDir">目标文件夹</label>
+            <input type="text" id="optOutDir" class="grow-input" placeholder="例如：H:\Compressed">
+            <button type="button" class="btn" id="btnPickOutDir">选择目录…</button>
+            <button type="button" class="btn" id="btnOpenOutDir" title="在资源管理器中打开输出目录">打开</button>
+          </div>
+          <div class="field-row">
+            <label class="chk-inline" title="拖入或扫描多层文件夹时，在输出目录中保留原有子目录层级">
+              <input type="checkbox" id="chkPreserveSubdirs" checked>
+              <span>保留相对子目录结构</span>
+            </label>
+            <label for="optConflictPolicy" style="margin-left:8px;">重名处理</label>
+            <select id="optConflictPolicy">
+              <option value="rename">自动编号 (1)</option>
+              <option value="skip">跳过已存在</option>
+              <option value="overwrite">覆盖已有文件</option>
+            </select>
+            <label class="chk-inline" style="margin-left:auto;" title="仅当输出目录压缩校验成功后，将原文件移入 Windows 回收站">
+              <input type="checkbox" id="chkTrashSource">
+              <span>压缩成功后将源文件移入回收站</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 卡片 2：预设与编码参数 -->
+    <section class="card" aria-label="压缩参数与预设">
+      <div class="preset-bar">
+        <label for="optPreset" style="font-size:12px;font-weight:600;color:var(--text-2);">预设</label>
+        <select id="optPreset" aria-label="选择压缩预设"></select>
+        <button type="button" class="sm-btn" id="btnSavePreset">存为预设…</button>
+        <button type="button" class="sm-btn del" id="btnDelPreset" disabled title="删除当前选中的自定义预设">删除预设</button>
+
+        <div class="preset-right">
+          <label for="optConcurrency" style="font-size:12px;font-weight:500;color:var(--text-2);">并行任务</label>
+          <select id="optConcurrency" title="同时压缩的视频数量（参照 HandBrake SimultaneousEncodes）">
+            <option value="1">1 个</option>
+            <option value="2">2 个</option>
+            <option value="3">3 个</option>
+            <option value="4">4 个</option>
+            <option value="5" selected>5 个</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="params-grid">
+        <div class="param-cell">
+          <label for="optCodec">视频编码</label>
+          <select id="optCodec">
+            <option value="av1">AV1（高压缩首选）</option>
+            <option value="hevc">HEVC / H.265</option>
+            <option value="h264">H.264 / AVC</option>
+          </select>
+        </div>
+
+        <div class="param-cell">
+          <label for="optHwAccel">硬件加速</label>
+          <select id="optHwAccel">
+            <option value="auto">自动优选</option>
+            <option value="qsv">Intel QSV</option>
+            <option value="nvenc">NVIDIA NVENC</option>
+            <option value="amf">AMD AMF</option>
+            <option value="cpu">CPU 软编码</option>
+          </select>
+        </div>
+
+        <div class="param-cell quality-cell">
+          <label for="optQuality">
+            <span>画质质量 (ICQ / CRF)</span>
+            <span class="quality-val-badge" id="qualityBadge">26 · 推荐画质</span>
+          </label>
+          <div class="slider-wrap">
+            <span class="slider-edge">高画质 14</span>
+            <input type="range" id="optQuality" min="14" max="45" step="1" value="26" aria-valuetext="26">
+            <span class="slider-edge">45 小体积</span>
+          </div>
+        </div>
+
+        <div class="param-cell">
+          <label for="optSpeed">编码速度</label>
+          <select id="optSpeed">
+            <option value="speed">快速优先</option>
+            <option value="balanced">速度与画质均衡</option>
+            <option value="quality">画质优先</option>
+          </select>
+        </div>
+
+        <div class="param-cell">
+          <label for="optAudio">音频处理</label>
+          <select id="optAudio">
+            <option value="aac_copy_or_160">AAC 直通 / 转 160k</option>
+            <option value="aac_160">统一转 AAC 160k</option>
+            <option value="aac_128">统一转 AAC 128k</option>
+            <option value="copy">保留原音轨直通</option>
+            <option value="none">移除音轨（静音）</option>
+          </select>
+        </div>
+
+        <div class="param-cell">
+          <label for="optContainer">输出容器</label>
+          <select id="optContainer">
+            <option value="mp4">MP4（通用推荐）</option>
+            <option value="mkv">MKV（兼容性强）</option>
+          </select>
+        </div>
+      </div>
+
+      <details class="adv-details" id="advDetails">
+        <summary>高级编码与引擎设置（分辨率、位深、帧率、FFmpeg 来源）</summary>
+        <div class="adv-body">
+          <div class="params-grid">
+            <div class="param-cell">
+              <label for="optMaxRes">分辨率上限（不放大）</label>
+              <select id="optMaxRes">
+                <option value="source">保持原分辨率</option>
+                <option value="2160">最高 4K (2160p)</option>
+                <option value="1080">最高 1080p</option>
+                <option value="720">最高 720p</option>
+              </select>
+            </div>
+            <div class="param-cell">
+              <label for="optBitDepth">色彩位深</label>
+              <select id="optBitDepth">
+                <option value="8">8-bit（通用兼容）</option>
+                <option value="10">10-bit（AV1/HEVC 渐变更细腻）</option>
+              </select>
+            </div>
+            <div class="param-cell">
+              <label for="optMaxFps">帧率上限</label>
+              <select id="optMaxFps">
+                <option value="0">保持原帧率</option>
+                <option value="60">限制最高 60 fps</option>
+                <option value="30">限制最高 30 fps</option>
+              </select>
+            </div>
+            <div class="param-cell">
+              <label for="optExtraArgs">附加 FFmpeg 参数（选填）</label>
+              <input type="text" id="optExtraArgs" placeholder="例如：-threads 4">
+            </div>
+          </div>
+
+          <div class="adv-checks">
+            <label class="chk-inline" title="Intel QSV 开启低功耗编码管线（对齐 HandBrake lowpower=1）">
+              <input type="checkbox" id="chkLowPower" checked>
+              <span>QSV 低功耗模式 (-low_power 1)</span>
+            </label>
+            <label class="chk-inline" title="MP4 文件头前置，适合在线/SMB 直接拖动播放">
+              <input type="checkbox" id="chkFaststart" checked>
+              <span>MP4 Faststart（网页/流式优化）</span>
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label for="optFfmpegSource">FFmpeg 引擎</label>
+            <select id="optFfmpegSource">
+              <option value="bundled">内置 FFmpeg（默认零依赖）</option>
+              <option value="system">系统 FFmpeg（PATH / Program Files）</option>
+              <option value="custom">自定义 ffmpeg.exe</option>
+            </select>
+            <input type="text" id="optCustomFfmpeg" class="grow-input" placeholder="自定义 ffmpeg.exe 路径" hidden>
+            <button type="button" class="btn" id="btnPickFfmpeg" hidden>浏览…</button>
+            <button type="button" class="btn" id="btnRefreshEnv">重新检测</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 卡片 3：压缩队列 -->
+    <section id="queueContainer" aria-label="压缩任务队列">
+      <div class="empty" id="emptyState">
+        <span class="big">🗜</span>
+        点击上方「选择文件」「选择文件夹」或直接拖入视频文件/文件夹<br>
+        探测后自动评估压缩收益（已是 AV1 或低码率仅作提示，不影响您继续压缩）
+      </div>
+    </section>
+
+  </div>
+
+  <div class="prog-wrap" id="batchProgWrap">
+    <div class="prog-meta">
+      <span id="batchProgLabel" role="status" aria-live="polite">正在准备队列…</span>
+      <span id="batchProgPct" class="prog-pct">0%</span>
+    </div>
+    <progress id="batchProgress" max="100" value="0" aria-label="总体压缩进度"></progress>
+  </div>
+
+  <footer>
+    <div class="info" id="footInfo" role="status" aria-live="polite">准备就绪</div>
+    <button type="button" class="btn danger" id="btnCancelAll" style="display:none">停止全部</button>
+    <button type="button" class="btn primary" id="btnStart" disabled>开始压缩</button>
+  </footer>
+</div>
+
+<!-- 历史记录页 -->
+<section id="historyPage" class="hist-page" aria-label="压缩历史记录">
+  <div class="hist-summary" id="histSummary">
+    <span>累计完成 <b id="hsCount">0</b> 次压缩</span>
+    <span>原始总计 <b id="hsSrc">0 MB</b></span>
+    <span>压缩后总计 <b id="hsOut">0 MB</b></span>
+    <span>累计节省空间 <span class="saved-hi" id="hsSaved">0 MB (0%)</span></span>
+  </div>
+  <div class="hist-card">
+    <div class="hist-head">
+      <button type="button" class="pill-btn" id="btnHistClose">← 返回压缩</button>
+      <span>压缩记录</span>
+      <span class="hist-sub">最多保留最近 50 条</span>
+      <span class="hist-actions">
+        <button type="button" class="pill-btn" id="btnHistRefresh">刷新</button>
+        <button type="button" class="pill-btn" id="btnHistClear">清空记录</button>
+      </span>
+    </div>
+    <div class="hist-body" id="historyBody">
+      <div class="hist-empty">暂无压缩记录</div>
+    </div>
+  </div>
+</section>
+
+<!-- 存为预设对话框 -->
+<dialog id="savePresetDialog" class="modal" closedby="any" aria-labelledby="savePresetTitle">
+  <h2 id="savePresetTitle">保存为自定义预设</h2>
+  <form method="dialog" id="savePresetForm">
+    <div class="modal-field">
+      <label for="presetNameInput">预设名称</label>
+      <input type="text" id="presetNameInput" placeholder="例如：影视压制 AV1 Q24" autofocus required maxlength="40">
+    </div>
+    <div class="modal-field">
+      <label for="presetDescInput">备注说明（选填）</label>
+      <input type="text" id="presetDescInput" placeholder="简短记录用途或参数特点" maxlength="80">
+    </div>
+    <div class="modal-actions">
+      <button type="submit" class="btn" value="cancel" formnovalidate>取消</button>
+      <button type="submit" class="btn primary" value="save">保存预设</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  if (window !== window.parent && !window.__TAURI__ && window.parent && window.parent.__TAURI__) {
+    window.__TAURI__ = window.parent.__TAURI__
+  }
+  var tauri = window.__TAURI__ || {}
+  var invoke = tauri.core ? tauri.core.invoke : null
+  var listen = tauri.event ? tauri.event.listen : null
+  var $ = function (id) { return document.getElementById(id) }
+
+  var state = {
+    settings: null,
+    presets: [],
+    env: null,
+    items: [],      // [{ ...probeItem, checked, plan, status, progress, speed, etaSecs, progressMsg, result }]
+    running: false,
+    batchKeys: [],  // 参与当前运行批次的 file.toLowerCase() 列表
+    historyOpen: false,
+    history: [],
+    picking: false,
+    previewSeq: 0
+  }
+
+  async function pickWithGuard(fn) {
+    if (state.picking) return null
+    state.picking = true
+    try {
+      return await fn()
+    } finally {
+      state.picking = false
+    }
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  }
+
+  function fmtDur(sec) {
+    if (!isFinite(sec) || sec <= 0) return '0:00'
+    var t = Math.round(sec), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60
+    var pad = function (x) { return (x < 10 ? '0' : '') + x }
+    return (h > 0 ? h + ':' + pad(m) : m) + ':' + pad(s)
+  }
+
+  function fmtSize(n) {
+    if (!isFinite(n) || n <= 0) return '0 KB'
+    if (n >= 1024 * 1024 * 1024) return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB'
+    if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB'
+    return Math.max(1, Math.round(n / 1024)) + ' KB'
+  }
+
+  function fmtBitrate(kbps) {
+    if (!kbps || kbps <= 0) return ''
+    if (kbps >= 1000) return (kbps / 1000).toFixed(1) + ' Mbps'
+    return kbps + ' kbps'
+  }
+
+  var toastTimer = null
+  function toast(msg) {
+    var el = $('toast')
+    el.textContent = msg
+    el.classList.add('show')
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(function () { el.classList.remove('show') }, 2400)
+  }
+
+  function setFoot(text, cls) {
+    var el = $('footInfo')
+    el.textContent = text
+    el.title = text
+    el.className = 'info' + (cls ? ' ' + cls : '')
+  }
+
+  function defaultSettings() {
+    return {
+      outputMode: 'source',
+      outDir: '',
+      preserveSubdirs: true,
+      conflictPolicy: 'rename',
+      trashSourceAfter: false,
+      sourceMode: 'suffix',
+      suffix: '_av1',
+      subfolderName: 'Compressed',
+      codec: 'av1',
+      hwAccel: 'auto',
+      quality: 26,
+      speedPreset: 'quality',
+      bitDepth: 8,
+      maxResolution: 'source',
+      maxFps: 0,
+      audioMode: 'aac_copy_or_160',
+      container: 'mp4',
+      faststart: true,
+      lowPower: true,
+      concurrency: 5,
+      recursiveScan: true,
+      ffmpegSource: 'bundled',
+      customFfmpegPath: '',
+      extraArgs: '',
+      activePresetId: 'builtin-qsv-av1',
+      lastScanDir: '',
+      sharedLock: true
+    }
+  }
+
+  function qualityDesc(q) {
+    if (q <= 20) return q + ' · 极高画质'
+    if (q <= 25) return q + ' · 高画质'
+    if (q <= 29) return q + ' · 推荐均衡'
+    if (q <= 35) return q + ' · 偏小体积'
+    return q + ' · 高压缩率'
+  }
+
+  function syncSliderVisual() {
+    var sl = $('optQuality')
+    var q = Number(sl.value) || 26
+    sl.style.setProperty('--attr-min', sl.min || 14)
+    sl.style.setProperty('--attr-max', sl.max || 45)
+    sl.style.setProperty('--control-value', q)
+    sl.setAttribute('aria-valuetext', qualityDesc(q))
+    $('qualityBadge').textContent = qualityDesc(q)
+  }
+
+  function syncOutputPanels() {
+    var s = state.settings
+    var isDir = s.outputMode === 'dir'
+    $('outSourcePanel').hidden = isDir
+    $('outDirPanel').hidden = !isDir
+
+    var outRadios = document.querySelectorAll('input[name="outputMode"]')
+    for (var i = 0; i < outRadios.length; i++) {
+      outRadios[i].checked = (outRadios[i].value === s.outputMode)
+    }
+    var srcRadios = document.querySelectorAll('input[name="sourceMode"]')
+    for (var j = 0; j < srcRadios.length; j++) {
+      srcRadios[j].checked = (srcRadios[j].value === s.sourceMode)
+    }
+
+    $('suffixRow').hidden = s.sourceMode !== 'suffix'
+    $('subfolderRow').hidden = s.sourceMode !== 'subfolder'
+    $('replaceTip').hidden = s.sourceMode !== 'replace'
+
+    var ext = s.container === 'mkv' ? 'mkv' : 'mp4'
+    var suf = (s.suffix || '').trim() || '_compressed'
+    var sub = (s.subfolderName || '').trim() || 'Compressed'
+    $('suffixExample').textContent = '示例：电影' + suf + '.' + ext
+    $('subfolderExample').textContent = '示例：源目录\\' + sub + '\\电影.' + ext
+  }
+
+  function syncFfmpegSourceUI() {
+    var isCustom = state.settings.ffmpegSource === 'custom'
+    $('optCustomFfmpeg').hidden = !isCustom
+    $('btnPickFfmpeg').hidden = !isCustom
+  }
+
+  function applySettingsToUI() {
+    var s = state.settings
+    $('chkRecursive').checked = !!s.recursiveScan
+    $('optSuffix').value = s.suffix || '_av1'
+    $('optSubfolder').value = s.subfolderName || 'Compressed'
+    $('optOutDir').value = s.outDir || ''
+    $('chkPreserveSubdirs').checked = !!s.preserveSubdirs
+    $('optConflictPolicy').value = s.conflictPolicy || 'rename'
+    $('chkTrashSource').checked = !!s.trashSourceAfter
+    $('chkSharedLock').checked = s.sharedLock !== false
+
+    $('optConcurrency').value = String(s.concurrency || 5)
+    $('optCodec').value = s.codec || 'av1'
+    $('optHwAccel').value = s.hwAccel || 'auto'
+    $('optQuality').value = String(s.quality || 26)
+    $('optSpeed').value = s.speedPreset || 'quality'
+    $('optAudio').value = s.audioMode || 'aac_copy_or_160'
+    $('optContainer').value = s.container || 'mp4'
+
+    $('optMaxRes').value = s.maxResolution || 'source'
+    $('optBitDepth').value = String(s.bitDepth || 8)
+    $('optMaxFps').value = String(s.maxFps || 0)
+    $('optExtraArgs').value = s.extraArgs || ''
+    $('chkLowPower').checked = !!s.lowPower
+    $('chkFaststart').checked = !!s.faststart
+    $('optFfmpegSource').value = s.ffmpegSource || 'bundled'
+    $('optCustomFfmpeg').value = s.customFfmpegPath || ''
+
+    // H.264 仅支持 8bit
+    $('optBitDepth').disabled = state.running || s.codec === 'h264'
+    if (s.codec === 'h264' && Number($('optBitDepth').value) === 10) {
+      $('optBitDepth').value = '8'
+      s.bitDepth = 8
+    }
+
+    syncOutputPanels()
+    syncFfmpegSourceUI()
+    syncSliderVisual()
+    syncPresetSelect()
+  }
+
+  function readSettingsFromUI() {
+    var s = state.settings
+    var outModeEl = document.querySelector('input[name="outputMode"]:checked')
+    var srcModeEl = document.querySelector('input[name="sourceMode"]:checked')
+    s.outputMode = outModeEl ? outModeEl.value : 'source'
+    s.sourceMode = srcModeEl ? srcModeEl.value : 'suffix'
+    s.recursiveScan = $('chkRecursive').checked
+    s.suffix = $('optSuffix').value
+    s.subfolderName = $('optSubfolder').value
+    s.outDir = $('optOutDir').value.trim()
+    s.preserveSubdirs = $('chkPreserveSubdirs').checked
+    s.conflictPolicy = $('optConflictPolicy').value
+    s.trashSourceAfter = $('chkTrashSource').checked
+    s.sharedLock = $('chkSharedLock').checked
+    s.concurrency = parseInt($('optConcurrency').value, 10) || 5
+    s.codec = $('optCodec').value
+    s.hwAccel = $('optHwAccel').value
+    s.quality = parseInt($('optQuality').value, 10) || 26
+    s.speedPreset = $('optSpeed').value
+    s.audioMode = $('optAudio').value
+    s.container = $('optContainer').value
+    s.maxResolution = $('optMaxRes').value
+    s.bitDepth = parseInt($('optBitDepth').value, 10) || 8
+    s.maxFps = parseInt($('optMaxFps').value, 10) || 0
+    s.extraArgs = $('optExtraArgs').value
+    s.lowPower = $('chkLowPower').checked
+    s.faststart = $('chkFaststart').checked
+    s.ffmpegSource = $('optFfmpegSource').value
+    s.customFfmpegPath = $('optCustomFfmpeg').value.trim()
+    return s
+  }
+
+  var saveTimer = null
+  function saveConfigDebounced() {
+    if (!invoke) return
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(function () {
+      invoke('vc_compress_set_config', { cfg: state.settings }).catch(function () {})
+    }, 180)
+  }
+
+  function renderPresetOptions() {
+    var sel = $('optPreset')
+    var builtins = state.presets.filter(function (p) { return p.builtin })
+    var customs = state.presets.filter(function (p) { return !p.builtin })
+    var html = '<optgroup label="内置推荐预设">'
+    builtins.forEach(function (p) {
+      html += '<option value="' + esc(p.id) + '" title="' + esc(p.description || '') + '">' + esc(p.name) + '</option>'
+    })
+    html += '</optgroup>'
+    if (customs.length) {
+      html += '<optgroup label="我的自定义预设">'
+      customs.forEach(function (p) {
+        html += '<option value="' + esc(p.id) + '" title="' + esc(p.description || '') + '">' + esc(p.name) + '</option>'
+      })
+      html += '</optgroup>'
+    }
+    html += '<option value="custom-unsaved">当前自定义参数（未保存）</option>'
+    sel.innerHTML = html
+    syncPresetSelect()
+  }
+
+  function syncPresetSelect() {
+    var sel = $('optPreset')
+    var id = state.settings.activePresetId || 'builtin-qsv-av1'
+    var found = state.presets.some(function (p) { return p.id === id })
+    sel.value = found ? id : 'custom-unsaved'
+    var cur = state.presets.find(function (p) { return p.id === sel.value })
+    $('btnDelPreset').disabled = state.running || !cur || !!cur.builtin
+  }
+
+  function markCustomModified() {
+    state.settings.activePresetId = 'custom-unsaved'
+    syncPresetSelect()
+  }
+
+  function applyPreset(preset) {
+    if (!preset) return
+    var s = state.settings
+    s.activePresetId = preset.id
+    s.codec = preset.codec
+    s.hwAccel = preset.hwAccel
+    s.quality = preset.quality
+    s.speedPreset = preset.speedPreset
+    s.bitDepth = preset.bitDepth
+    s.maxResolution = preset.maxResolution
+    s.maxFps = preset.maxFps
+    s.audioMode = preset.audioMode
+    s.container = preset.container
+    s.faststart = preset.faststart
+    s.lowPower = preset.lowPower
+    s.extraArgs = preset.extraArgs || ''
+    applySettingsToUI()
+    saveConfigDebounced()
+    refreshPathPreviews()
+    refreshEnvStatus()
+  }
+
+  async function refreshEnvStatus() {
+    if (!invoke) return
+    var s = state.settings
+    var pill = $('envPill')
+    try {
+      var st = await invoke('vc_compress_status', {
+        ffmpegSource: s.ffmpegSource,
+        customFfmpegPath: s.customFfmpegPath,
+        hwAccel: s.hwAccel,
+        codec: s.codec
+      })
+      state.env = st
+      if (st && st.available) {
+        var accelLabel = (st.resolvedAccel || 'cpu').toUpperCase()
+        var hwTxt = st.hwEncoders && st.hwEncoders.length ? accelLabel + ' 就绪' : 'CPU 软编'
+        pill.textContent = 'FFmpeg · ' + hwTxt
+        pill.className = 'env-pill ok'
+        pill.title = [
+          st.version || 'FFmpeg',
+          '路径：' + st.ffmpegPath,
+          '可用硬件编码器：' + (st.hwEncoders && st.hwEncoders.length ? st.hwEncoders.join(', ') : '无（将使用 CPU 软编）'),
+          '当前将使用：' + accelLabel
+        ].join('\n')
+      } else {
+        pill.textContent = 'FFmpeg 不可用'
+        pill.className = 'env-pill bad'
+        pill.title = (st && st.reason) || '未找到 ffmpeg.exe'
+      }
+    } catch (err) {
+      pill.textContent = 'FFmpeg 检测失败'
+      pill.className = 'env-pill bad'
+      pill.title = String(err)
+    }
+  }
+
+  function probeFieldsOf(it) {
+    return {
+      id: it.id,
+      file: it.file,
+      base: it.base,
+      rootDir: it.rootDir || null,
+      size: it.size,
+      codec: it.codec,
+      profile: it.profile,
+      width: it.width,
+      height: it.height,
+      pixFmt: it.pixFmt,
+      fps: it.fps,
+      duration: it.duration,
+      bitrateKbps: it.bitrateKbps,
+      hasAudio: it.hasAudio,
+      audioCodec: it.audioCodec,
+      sampleRate: it.sampleRate,
+      channels: it.channels,
+      codecLabel: it.codecLabel,
+      suitability: it.suitability,
+      suitabilityLabel: it.suitabilityLabel,
+      suitabilityTip: it.suitabilityTip
+    }
+  }
+
+  async function refreshPathPreviews() {
+    if (!invoke || !state.items.length) return
+    var seq = ++state.previewSeq
+    try {
+      var plans = await invoke('vc_compress_preview_paths', {
+        items: state.items.map(probeFieldsOf),
+        settings: state.settings
+      })
+      if (seq !== state.previewSeq || !Array.isArray(plans)) return
+      var map = {}
+      plans.forEach(function (pl) { map[pl.file.toLowerCase()] = pl })
+      state.items.forEach(function (it) {
+        var pl = map[it.file.toLowerCase()]
+        if (pl) it.plan = pl
+      })
+      renderQueue()
+    } catch (_) {}
+  }
+
+  function pendingItems() {
+    return state.items.filter(function (it) { return it.checked && it.status !== 'done' })
+  }
+
+  function renderQueue() {
+    var box = $('queueContainer')
+    if (!state.items.length) {
+      box.innerHTML = '<div class="empty"><span class="big">🗜</span>点击上方「选择文件」「选择文件夹」或直接拖入视频文件/文件夹<br>探测后自动评估压缩收益（已是 AV1 或低码率仅作提示，不影响您继续压缩）</div>'
+      updateFooterButtons()
+      return
+    }
+
+    var totalBytes = 0
+    var checkedCount = 0
+    var checkedBytes = 0
+    var pendCount = 0
+    state.items.forEach(function (it) {
+      totalBytes += (it.size || 0)
+      if (it.checked) {
+        checkedCount++
+        checkedBytes += (it.size || 0)
+        if (it.status !== 'done') pendCount++
+      }
+    })
+
+    var html = '<div class="queue-card">'
+    html += '<div class="queue-head">'
+    html += '<strong>压缩队列</strong>'
+    html += '<span class="queue-stats">共 <b>' + state.items.length + '</b> 个 (' + fmtSize(totalBytes) + ') · 已勾选 <b>' + checkedCount + '</b> 个 (' + fmtSize(checkedBytes) + ')' +
+      (pendCount !== checkedCount ? ' · 待处理 <b>' + pendCount + '</b> 个' : '') + '</span>'
+    html += '<span class="queue-actions">'
+    html += '<button type="button" class="pill-btn" data-qact="all"' + (state.running ? ' disabled' : '') + '>全选</button>'
+    html += '<button type="button" class="pill-btn" data-qact="none"' + (state.running ? ' disabled' : '') + '>全不选</button>'
+    html += '<button type="button" class="pill-btn" data-qact="retry-failed"' + (state.running ? ' disabled' : '') + '>重试失败/取消</button>'
+    html += '<button type="button" class="pill-btn" data-qact="clear-done"' + (state.running ? ' disabled' : '') + '>移除已完成</button>'
+    html += '</span></div>'
+
+    for (var i = 0; i < state.items.length; i++) {
+      var it = state.items[i]
+      var metaParts = []
+      if (it.codecLabel && it.codecLabel !== '?') metaParts.push(it.codecLabel)
+      if (it.fps > 0) metaParts.push((Math.round(it.fps * 10) / 10) + 'fps')
+      if (it.bitrateKbps > 0) metaParts.push(fmtBitrate(it.bitrateKbps))
+      if (it.duration > 0) metaParts.push(fmtDur(it.duration))
+      metaParts.push(fmtSize(it.size || 0))
+
+      html += '<div class="q-row' + (it.checked ? '' : ' unchecked') + '" data-idx="' + i + '">'
+      html += '<input type="checkbox" class="q-chk" data-act="chk" data-idx="' + i + '"' +
+        (it.checked ? ' checked' : '') +
+        (state.running ? ' disabled' : '') +
+        ' aria-label="' + esc('选择 ' + it.base) + '">'
+
+      html += '<div class="q-main">'
+      html += '<div class="q-top">'
+      html += '<span class="q-name" title="' + esc(it.file) + '">' + esc(it.base) + '</span>'
+
+      if (it.suitability === 'recommended') {
+        html += '<span class="badge rec" title="' + esc(it.suitabilityTip) + '">' + esc(it.suitabilityLabel) + '</span>'
+      } else if (it.suitability === 'already_av1') {
+        html += '<span class="badge av1" title="' + esc(it.suitabilityTip) + '">' + esc(it.suitabilityLabel) + '</span>'
+      } else if (it.suitability === 'low_bitrate') {
+        html += '<span class="badge low" title="' + esc(it.suitabilityTip) + '">' + esc(it.suitabilityLabel) + '</span>'
+      }
+
+      if (it.status === 'queued') {
+        html += '<span class="badge skip">排队中</span>'
+      } else if (it.status === 'encoding') {
+        html += '<span class="badge run">压缩中</span>'
+      } else if (it.status === 'done') {
+        html += '<span class="badge done">已完成</span>'
+      } else if (it.status === 'failed') {
+        html += '<span class="badge err">失败</span>'
+      } else if (it.status === 'skipped') {
+        html += '<span class="badge skip">已跳过</span>'
+      } else if (it.status === 'cancelled') {
+        html += '<span class="badge warn">已取消</span>'
+      }
+      html += '</div>'
+
+      html += '<div class="q-meta">' + esc(metaParts.join(' · ')) + '</div>'
+
+      if (it.plan) {
+        var destText = it.plan.outPath ? ('→ ' + it.plan.outPath) : ('→ ' + (it.plan.conflictNote || '未设置输出目录'))
+        html += '<div class="q-dest">'
+        html += '<span class="q-dest-path" title="' + esc(it.plan.outPath || '') + '">' + esc(destText) + '</span>'
+        if (it.plan.conflictNote && it.plan.outPath) {
+          var badgeCls = it.plan.willSkip ? 'skip' : 'warn'
+          html += '<span class="badge ' + badgeCls + '">' + esc(it.plan.conflictNote) + '</span>'
+        }
+        html += '</div>'
+      }
+
+      if (it.status === 'encoding') {
+        var pctVal = typeof it.progress === 'number' && it.progress > 0 ? it.progress : null
+        var progAttrs = pctVal != null ? (' max="100" value="' + pctVal + '"') : ' max="100"'
+        var txt = it.progressMsg || '正在准备…'
+        if (it.etaSecs != null && it.etaSecs > 0) txt += ' · 剩余 ' + fmtDur(it.etaSecs)
+        html += '<div class="q-prog"><progress' + progAttrs + ' aria-label="' + esc(it.base + ' 压缩进度') + '"></progress><span class="q-prog-text">' + esc(txt) + '</span></div>'
+      } else if (it.status === 'done' && it.result) {
+        var r = it.result
+        var pct = r.savedPercent || 0
+        var ratioStr = pct >= 0 ? ('-' + pct.toFixed(1) + '%') : ('+' + Math.abs(pct).toFixed(1) + '%')
+        var resCls = pct >= 0 ? 'ok' : 'larger'
+        var detail = fmtSize(r.srcSize) + ' → ' + fmtSize(r.outSize) + ' (' + ratioStr + ')' +
+          ' · 用时 ' + fmtDur(r.elapsedSecs) +
+          (r.usedEncoder ? ' · ' + r.usedEncoder : '') +
+          (r.trashedSource ? ' · 原片已进回收站' : '')
+        html += '<div class="q-res ' + resCls + '">' + esc(detail) + '</div>'
+      } else if ((it.status === 'failed' || it.status === 'skipped' || it.status === 'cancelled') && it.result) {
+        var cls2 = it.status === 'failed' ? 'err' : 'muted'
+        html += '<div class="q-res ' + cls2 + '" title="' + esc(it.result.message) + '">' + esc(it.result.message) + '</div>'
+      }
+
+      html += '</div>' // .q-main
+
+      html += '<div class="q-btns">'
+      if (it.status === 'encoding') {
+        html += '<button type="button" class="sm-btn danger" data-act="cancel-item" data-idx="' + i + '" title="仅停止当前视频">停止</button>'
+      } else {
+        if (it.status === 'done' && it.result && it.result.outPath) {
+          html += '<button type="button" class="sm-btn" data-act="reveal" data-idx="' + i + '" title="在文件夹中定位成品">定位</button>'
+          html += '<button type="button" class="sm-btn" data-act="play" data-idx="' + i + '" title="用默认播放器打开">播放</button>'
+          if (!state.running) {
+            html += '<button type="button" class="sm-btn" data-act="requeue" data-idx="' + i + '" title="重置状态以便再次压制">重压</button>'
+          }
+        }
+        html += '<button type="button" class="sm-btn del" data-act="del" data-idx="' + i + '"' + (state.running ? ' disabled' : '') + ' title="从队列移除">×</button>'
+      }
+      html += '</div>'
+
+      html += '</div>'
+    }
+
+    html += '</div>'
+    box.innerHTML = html
+    updateFooterButtons()
+  }
+
+  function updateFooterButtons() {
+    var pend = pendingItems()
+    var missingDir = state.settings && state.settings.outputMode === 'dir' && !state.settings.outDir.trim()
+    $('btnStart').disabled = state.running || pend.length === 0 || missingDir
+    $('btnStart').textContent = state.running ? '压缩中…' : ('开始压缩' + (pend.length ? ' (' + pend.length + ')' : ''))
+    $('btnCancelAll').style.display = state.running ? '' : 'none'
+
+    if (!state.running) {
+      if (!state.items.length) {
+        setFoot('准备就绪：拖入或选择视频文件后即可开始压缩', '')
+      } else if (missingDir) {
+        setFoot('已选择「输出到指定文件夹」，请先指定目标文件夹', 'warn')
+      } else if (pend.length === 0) {
+        setFoot('当前没有待处理的已勾选视频（如已完成可点「重压」或添加新视频）', '')
+      } else {
+        var totalSize = pend.reduce(function (acc, it) { return acc + (it.size || 0) }, 0)
+        setFoot('待压缩 ' + pend.length + ' 个视频，原始总大小 ' + fmtSize(totalSize), '')
+      }
+    }
+  }
+
+  function setRunningUI(on) {
+    state.running = on
+    var controls = document.querySelectorAll('.scroll-area input, .scroll-area select, .scroll-area button')
+    for (var i = 0; i < controls.length; i++) {
+      var el = controls[i]
+      // 保留运行中单行停止按钮可用
+      if (el.getAttribute('data-act') === 'cancel-item') continue
+      if (el.id === 'btnOpenOutDir') continue
+      el.disabled = on
+    }
+    if (!on) {
+      $('optBitDepth').disabled = state.settings.codec === 'h264'
+      syncPresetSelect()
+    }
+    $('batchProgWrap').classList.toggle('show', on)
+    if (on) {
+      $('batchProgress').value = 0
+      $('batchProgPct').textContent = '0%'
+      $('batchProgLabel').textContent = '正在启动 FFmpeg 压缩队列…'
+    }
+    updateFooterButtons()
+  }
+
+  function updateBatchProgressBar() {
+    if (!state.running || !state.batchKeys.length) return
+    var activeKeySet = {}
+    state.batchKeys.forEach(function (k) { activeKeySet[k] = true })
+    var weightSum = 0
+    var weightedDone = 0
+    var doneCount = 0
+    var encodingCount = 0
+    var activeItems = state.items.filter(function (it) { return activeKeySet[it.file.toLowerCase()] })
+    activeItems.forEach(function (it) {
+      var w = it.duration > 0 ? it.duration : Math.max(1, (it.size || 1024) / 1024)
+      weightSum += w
+      if (it.status === 'done' || it.status === 'failed' || it.status === 'skipped' || it.status === 'cancelled') {
+        weightedDone += w
+        doneCount++
+      } else if (it.status === 'encoding') {
+        encodingCount++
+        weightedDone += w * ((Number(it.progress) || 0) / 100)
+      }
+    })
+    var pct = weightSum > 0 ? Math.round((weightedDone / weightSum) * 100) : 0
+    pct = Math.max(0, Math.min(99, pct))
+    $('batchProgress').value = pct
+    $('batchProgPct').textContent = pct + '%'
+    var msg = '已完成 ' + doneCount + ' / ' + activeItems.length + ' · 并行运行中 ' + encodingCount + ' 个'
+    $('batchProgLabel').textContent = msg
+    setFoot(msg, '')
+  }
+
+  async function scanAndMergePaths(paths, replace) {
+    if (!paths || !paths.length || !invoke) return
+    if (state.running) {
+      toast('正在压缩中，请先停止或等待当前批次完成')
+      return
+    }
+    setFoot('正在扫描并探测视频参数…', '')
+    try {
+      var res = await invoke('vc_compress_scan_paths', {
+        paths: paths,
+        recursive: state.settings.recursiveScan,
+        ffmpegSource: state.settings.ffmpegSource,
+        customFfmpegPath: state.settings.customFfmpegPath
+      })
+      if (!res || !res.ok) {
+        var msg = (res && res.error) || '未检测到有效的视频文件'
+        setFoot(msg, 'warn')
+        toast(msg)
+        return
+      }
+      var existingMap = {}
+      if (!replace) {
+        state.items.forEach(function (it) {
+          existingMap[it.file.toLowerCase()] = it
+        })
+      }
+      var merged = replace ? [] : state.items.slice()
+      var addedCount = 0
+      res.items.forEach(function (raw) {
+        var k = raw.file.toLowerCase()
+        if (existingMap[k]) {
+          // 保留原状态但刷新探测字段
+          var old = existingMap[k]
+          Object.assign(old, raw)
+          return
+        }
+        addedCount++
+        merged.push(Object.assign({}, raw, {
+          checked: true,
+          plan: null,
+          status: 'idle',
+          progress: 0,
+          speed: '',
+          etaSecs: null,
+          progressMsg: '',
+          result: null
+        }))
+      })
+      state.items = merged
+      await refreshPathPreviews()
+      if (res.skippedNonVideo > 0) {
+        toast('已导入 ' + (replace ? res.items.length : addedCount) + ' 个视频，自动忽略 ' + res.skippedNonVideo + ' 个非视频文件')
+      } else {
+        toast('已导入 ' + (replace ? res.items.length : addedCount) + ' 个视频')
+      }
+    } catch (err) {
+      setFoot('扫描出错：' + String(err), 'warn')
+      toast('扫描出错')
+    }
+  }
+
+  async function startBatch() {
+    if (state.running) return
+    readSettingsFromUI()
+    var pend = pendingItems()
+    if (!pend.length) {
+      toast('请先勾选至少一个待压缩的视频')
+      return
+    }
+    if (state.settings.outputMode === 'dir' && !state.settings.outDir.trim()) {
+      toast('请先选择输出文件夹')
+      $('optOutDir').focus()
+      return
+    }
+    if (state.settings.outputMode === 'source' && state.settings.sourceMode === 'replace') {
+      if (!window.confirm('当前选择「安全替换原文件」。\n\n每个视频压缩并校验通过后，原文件将被移入回收站并替换为新文件。\n确定开始吗？')) return
+    }
+    if (state.settings.outputMode === 'dir' && state.settings.trashSourceAfter) {
+      if (!window.confirm('已勾选「压缩成功后将源文件移入回收站」。\n\n输出文件校验通过后，原文件会被移入回收站。\n确定开始吗？')) return
+    }
+
+    await invoke('vc_compress_set_config', { cfg: state.settings }).catch(function () {})
+
+    var pendSet = {}
+    state.batchKeys = []
+    pend.forEach(function (it) {
+      var k = it.file.toLowerCase()
+      pendSet[k] = true
+      state.batchKeys.push(k)
+      it.status = 'queued'
+      it.progress = 0
+      it.speed = ''
+      it.etaSecs = null
+      it.progressMsg = ''
+      it.result = null
+    })
+
+    setRunningUI(true)
+    renderQueue()
+
+    var presetObj = state.presets.find(function (p) { return p.id === state.settings.activePresetId })
+    var presetName = presetObj ? presetObj.name : '自定义参数'
+
+    try {
+      var done = await invoke('vc_compress_start', {
+        req: {
+          items: pend.map(probeFieldsOf),
+          settings: state.settings,
+          presetName: presetName
+        }
+      })
+      handleCompressDone(done)
+    } catch (err) {
+      setRunningUI(false)
+      setFoot('启动失败：' + String(err), 'warn')
+      toast('压缩启动失败')
+      state.items.forEach(function (it) {
+        if (it.status === 'queued' || it.status === 'encoding') it.status = 'idle'
+      })
+      renderQueue()
+    }
+  }
+
+  function handleCompressProgress(p) {
+    if (!p || !p.file) return
+    var k = p.file.toLowerCase()
+    var it = state.items.find(function (x) { return x.file.toLowerCase() === k })
+    if (!it) return
+    if (it.status === 'queued' || it.status === 'idle') it.status = 'encoding'
+    it.progress = Number(p.percent) || 0
+    it.speed = p.speed || ''
+    it.etaSecs = p.etaSecs != null ? p.etaSecs : null
+    it.progressMsg = p.message || ''
+
+    // 尽量局部更新该行进度条，减少闪烁
+    var idx = state.items.indexOf(it)
+    var rowEl = $('queueContainer').querySelector('.q-row[data-idx="' + idx + '"]')
+    if (rowEl && rowEl.querySelector('.q-prog progress')) {
+      var progEl = rowEl.querySelector('.q-prog progress')
+      var txtEl = rowEl.querySelector('.q-prog-text')
+      if (it.progress > 0) progEl.value = it.progress
+      else progEl.removeAttribute('value')
+      var txt = it.progressMsg || '正在处理…'
+      if (it.etaSecs != null && it.etaSecs > 0) txt += ' · 剩余 ' + fmtDur(it.etaSecs)
+      txtEl.textContent = txt
+    } else {
+      renderQueue()
+    }
+    updateBatchProgressBar()
+  }
+
+  function handleCompressItem(r) {
+    if (!r || !r.file) return
+    var k = r.file.toLowerCase()
+    var it = state.items.find(function (x) { return x.file.toLowerCase() === k })
+    if (!it) return
+    it.status = r.status || 'done'
+    it.progress = r.status === 'done' ? 100 : it.progress
+    it.result = r
+    renderQueue()
+    updateBatchProgressBar()
+  }
+
+  function handleCompressDone(d) {
+    if (!state.running && !d) return
+    setRunningUI(false)
+    // 没来得及启动就被停止的任务恢复为 cancelled / idle
+    state.items.forEach(function (it) {
+      if (it.status === 'queued' || it.status === 'encoding') {
+        it.status = (d && d.cancelled) ? 'cancelled' : 'idle'
+        if (it.status === 'cancelled' && !it.result) {
+          it.result = { message: '已取消' }
+        }
+      }
+    })
+    renderQueue()
+    refreshPathPreviews()
+    refreshHistory()
+    if (d && d.message) {
+      setFoot(d.message, d.cancelled || d.failedCount > 0 ? 'warn' : 'ok')
+      toast(d.cancelled ? '已停止压缩队列' : '队列处理完成')
+    }
+  }
+
+  // ---------------- 历史记录 ----------------
+  function renderHistory() {
+    var list = state.history || []
+    $('histCount').textContent = list.length ? '(' + list.length + ')' : ''
+    $('btnHistory').classList.toggle('active', state.historyOpen)
+    $('btnHistory').setAttribute('aria-pressed', state.historyOpen ? 'true' : 'false')
+    $('historyPage').classList.toggle('show', state.historyOpen)
+    $('compressView').classList.toggle('hidden', state.historyOpen)
+
+    var totalSrc = 0, totalOut = 0
+    list.forEach(function (h) {
+      totalSrc += (h.srcSize || 0)
+      totalOut += (h.outSize || 0)
+    })
+    var totalSaved = totalSrc - totalOut
+    var pct = totalSrc > 0 ? ((totalSaved / totalSrc) * 100).toFixed(1) : '0.0'
+    $('hsCount').textContent = list.length
+    $('hsSrc').textContent = fmtSize(totalSrc)
+    $('hsOut').textContent = fmtSize(totalOut)
+    $('hsSaved').textContent = (totalSaved >= 0 ? fmtSize(totalSaved) : ('+' + fmtSize(-totalSaved))) + ' (' + (totalSaved >= 0 ? '-' : '+') + Math.abs(Number(pct)) + '%)'
+
+    var body = $('historyBody')
+    if (!list.length) {
+      body.innerHTML = '<div class="hist-empty">暂无压缩记录</div>'
+      return
+    }
+    var html = ''
+    list.forEach(function (h) {
+      var saved = h.savedPercent || 0
+      var ratioStr = saved >= 0 ? ('-' + saved.toFixed(1) + '%') : ('+' + Math.abs(saved).toFixed(1) + '%')
+      var meta = [
+        h.timeStr || '',
+        fmtSize(h.srcSize || 0) + ' → ' + fmtSize(h.outSize || 0) + ' (' + ratioStr + ')',
+        h.usedEncoder || '',
+        h.elapsedSecs > 0 ? '耗时 ' + fmtDur(h.elapsedSecs) : '',
+        h.presetName || ''
+      ].filter(Boolean).join(' · ')
+      html += '<div class="hist-row' + (h.exists ? '' : ' missing') + '">'
+      html += '<div class="hist-main">'
+      html += '<div class="hist-name" title="' + esc(h.outPath) + '">' + esc(h.outName) +
+        (h.exists ? '' : ' <span class="badge missing">已移动或删除</span>') + '</div>'
+      html += '<div class="hist-meta" title="' + esc(h.outPath) + '">' + esc(meta) + '</div>'
+      html += '</div>'
+      html += '<div class="hist-row-btns">'
+      html += '<button type="button" class="pill-btn" data-hact="reveal" data-path="' + esc(h.outPath) + '"' + (h.exists ? '' : ' disabled') + '>定位文件</button>'
+      html += '<button type="button" class="pill-btn" data-hact="play" data-path="' + esc(h.outPath) + '"' + (h.exists ? '' : ' disabled') + '>播放</button>'
+      html += '<button type="button" class="pill-btn" data-hact="del" data-id="' + esc(h.id) + '">删除</button>'
+      html += '</div></div>'
+    })
+    body.innerHTML = html
+  }
+
+  async function refreshHistory() {
+    if (!invoke) return
+    state.history = await invoke('vc_compress_get_history').catch(function () { return [] }) || []
+    renderHistory()
+  }
+
+  // ---------------- 事件绑定 ----------------
+  function onSettingChanged(opts) {
+    readSettingsFromUI()
+    if (state.settings.codec === 'h264') {
+      state.settings.bitDepth = 8
+      $('optBitDepth').value = '8'
+    }
+    $('optBitDepth').disabled = state.running || state.settings.codec === 'h264'
+    syncOutputPanels()
+    syncFfmpegSourceUI()
+    syncSliderVisual()
+    if (!opts || !opts.keepPreset) markCustomModified()
+    saveConfigDebounced()
+    if (!opts || opts.repreview) refreshPathPreviews()
+    if (opts && opts.recheckEnv) refreshEnvStatus()
+    updateFooterButtons()
+  }
+
+  document.querySelectorAll('input[name="outputMode"], input[name="sourceMode"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      onSettingChanged({ keepPreset: true, repreview: true })
+    })
+  })
+
+  ;['optSuffix', 'optSubfolder', 'optOutDir'].forEach(function (id) {
+    $(id).addEventListener('input', function () {
+      onSettingChanged({ keepPreset: true, repreview: true })
+    })
+  })
+
+  ;['chkPreserveSubdirs', 'optConflictPolicy', 'chkTrashSource', 'chkSharedLock', 'chkRecursive', 'optConcurrency'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      onSettingChanged({ keepPreset: true, repreview: true })
+    })
+  })
+
+  ;['optCodec', 'optHwAccel', 'optSpeed', 'optAudio', 'optContainer', 'optMaxRes', 'optBitDepth', 'optMaxFps', 'chkLowPower', 'chkFaststart'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      var reEnv = (id === 'optCodec' || id === 'optHwAccel')
+      var rePrev = (id === 'optContainer')
+      onSettingChanged({ keepPreset: false, repreview: rePrev, recheckEnv: reEnv })
+    })
+  })
+
+  $('optExtraArgs').addEventListener('input', function () {
+    onSettingChanged({ keepPreset: false, repreview: false })
+  })
+
+  $('optQuality').addEventListener('input', function () {
+    syncSliderVisual()
+    onSettingChanged({ keepPreset: false, repreview: false })
+  })
+
+  $('optFfmpegSource').addEventListener('change', function () {
+    onSettingChanged({ keepPreset: true, repreview: false, recheckEnv: true })
+  })
+  $('optCustomFfmpeg').addEventListener('change', function () {
+    onSettingChanged({ keepPreset: true, repreview: false, recheckEnv: true })
+  })
+
+  $('optPreset').addEventListener('change', function () {
+    var p = state.presets.find(function (x) { return x.id === this.value }.bind(this))
+    if (p) applyPreset(p)
+    else syncPresetSelect()
+  })
+
+  $('btnPickFiles').addEventListener('click', function () {
+    pickWithGuard(function () {
+      return invoke('cmd_pick_files', { title: '选择要压缩的视频文件' })
+    }).then(function (list) {
+      if (list && list.length) scanAndMergePaths(list, true)
+    })
+  })
+
+  $('btnPickFolder').addEventListener('click', function () {
+    pickWithGuard(function () {
+      return invoke('cmd_pick_folder', { title: '选择要批量压缩的文件夹' })
+    }).then(function (dir) {
+      if (!dir) return
+      state.settings.lastScanDir = dir
+      saveConfigDebounced()
+      scanAndMergePaths([dir], true)
+    })
+  })
+
+  $('btnAddFiles').addEventListener('click', function () {
+    pickWithGuard(function () {
+      return invoke('cmd_pick_files', { title: '追加视频文件到压缩队列' })
+    }).then(function (list) {
+      if (list && list.length) scanAndMergePaths(list, false)
+    })
+  })
+
+  $('btnClearList').addEventListener('click', function () {
+    if (state.running) return
+    state.items = []
+    renderQueue()
+  })
+
+  $('btnPickOutDir').addEventListener('click', function () {
+    pickWithGuard(function () {
+      return invoke('cmd_pick_folder', { title: '选择压缩视频的输出文件夹' })
+    }).then(function (dir) {
+      if (!dir) return
+      $('optOutDir').value = dir
+      onSettingChanged({ keepPreset: true, repreview: true })
+    })
+  })
+
+  $('btnOpenOutDir').addEventListener('click', function () {
+    var d = $('optOutDir').value.trim()
+    if (!d) { toast('请先指定输出文件夹'); return }
+    invoke('cmd_open_folder', { path: d })
+  })
+
+  $('btnPickFfmpeg').addEventListener('click', function () {
+    pickWithGuard(function () {
+      return invoke('vc_compress_pick_ffmpeg')
+    }).then(function (p) {
+      if (!p) return
+      $('optCustomFfmpeg').value = p
+      onSettingChanged({ keepPreset: true, repreview: false, recheckEnv: true })
+    })
+  })
+
+  $('btnRefreshEnv').addEventListener('click', function () {
+    refreshEnvStatus().then(function () {
+      toast('已完成 FFmpeg 与硬件环境检测')
+    })
+  })
+
+  // 预设弹窗（Modern Web Guidance <dialog>）
+  var dlg = $('savePresetDialog')
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    var pressedOutside = false
+    var isOutside = function (e) {
+      var r = dlg.getBoundingClientRect()
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom
+    }
+    dlg.addEventListener('pointerdown', function (e) { pressedOutside = isOutside(e) })
+    dlg.addEventListener('pointerup', function (e) { if (pressedOutside && isOutside(e)) dlg.close() })
+  }
+
+  $('btnSavePreset').addEventListener('click', function () {
+    $('presetNameInput').value = ''
+    $('presetDescInput').value = ''
+    dlg.showModal()
+  })
+
+  dlg.addEventListener('close', async function () {
+    var action = dlg.returnValue
+    dlg.returnValue = ''
+    if (action !== 'save' || !invoke) return
+    var name = $('presetNameInput').value.trim()
+    if (!name) return
+    readSettingsFromUI()
+    var s = state.settings
+    try {
+      var list = await invoke('vc_compress_save_preset', {
+        preset: {
+          id: '',
+          name: name,
+          description: $('presetDescInput').value.trim(),
+          builtin: false,
+          codec: s.codec,
+          hwAccel: s.hwAccel,
+          quality: s.quality,
+          speedPreset: s.speedPreset,
+          bitDepth: s.bitDepth,
+          maxResolution: s.maxResolution,
+          maxFps: s.maxFps,
+          audioMode: s.audioMode,
+          container: s.container,
+          faststart: s.faststart,
+          lowPower: s.lowPower,
+          extraArgs: s.extraArgs
+        }
+      })
+      state.presets = list || []
+      var newest = state.presets.filter(function (p) { return !p.builtin && p.name === name }).pop()
+      if (newest) state.settings.activePresetId = newest.id
+      renderPresetOptions()
+      saveConfigDebounced()
+      toast('已保存预设：' + name)
+    } catch (err) {
+      toast('保存预设失败：' + String(err))
+    }
+  })
+
+  $('btnDelPreset').addEventListener('click', async function () {
+    var id = $('optPreset').value
+    var cur = state.presets.find(function (p) { return p.id === id })
+    if (!cur || cur.builtin) return
+    if (!window.confirm('确定删除自定义预设「' + cur.name + '」吗？')) return
+    try {
+      state.presets = await invoke('vc_compress_delete_preset', { id: id }) || []
+      state.settings.activePresetId = 'custom-unsaved'
+      renderPresetOptions()
+      saveConfigDebounced()
+      toast('已删除预设')
+    } catch (err) {
+      toast('删除失败：' + String(err))
+    }
+  })
+
+  // 队列操作（事件委托）
+  $('queueContainer').addEventListener('change', function (e) {
+    var chk = e.target.closest('input[data-act="chk"]')
+    if (!chk) return
+    var idx = parseInt(chk.getAttribute('data-idx'), 10)
+    if (state.items[idx]) {
+      state.items[idx].checked = chk.checked
+      renderQueue()
+    }
+  })
+
+  $('queueContainer').addEventListener('click', function (e) {
+    var qbtn = e.target.closest('button[data-qact]')
+    if (qbtn && !state.running) {
+      var qact = qbtn.getAttribute('data-qact')
+      if (qact === 'all') {
+        state.items.forEach(function (it) { it.checked = true })
+      } else if (qact === 'none') {
+        state.items.forEach(function (it) { it.checked = false })
+      } else if (qact === 'retry-failed') {
+        var count = 0
+        state.items.forEach(function (it) {
+          if (it.status === 'failed' || it.status === 'cancelled') {
+            it.status = 'idle'
+            it.checked = true
+            it.result = null
+            count++
+          }
+        })
+        if (!count) toast('没有失败或已取消的任务')
+      } else if (qact === 'clear-done') {
+        state.items = state.items.filter(function (it) { return it.status !== 'done' })
+      }
+      renderQueue()
+      return
+    }
+
+    var btn = e.target.closest('button[data-act]')
+    if (!btn) return
+    var idx = parseInt(btn.getAttribute('data-idx'), 10)
+    var it = state.items[idx]
+    if (!it) return
+    var act = btn.getAttribute('data-act')
+    if (act === 'del' && !state.running) {
+      state.items.splice(idx, 1)
+      renderQueue()
+    } else if (act === 'cancel-item') {
+      invoke('vc_compress_cancel_item', { file: it.file }).catch(function () {})
+      toast('正在停止：' + it.base)
+    } else if (act === 'reveal' && it.result && it.result.outPath) {
+      invoke('vc_concat_reveal_file', { path: it.result.outPath })
+    } else if (act === 'play' && it.result && it.result.outPath) {
+      invoke('vc_concat_play_file', { path: it.result.outPath }).then(function (ok) {
+        if (!ok) toast('无法打开文件（可能已被移动或删除）')
+      })
+    } else if (act === 'requeue' && !state.running) {
+      it.status = 'idle'
+      it.checked = true
+      it.progress = 0
+      it.result = null
+      renderQueue()
+      refreshPathPreviews()
+    }
+  })
+
+  $('btnStart').addEventListener('click', startBatch)
+  $('btnCancelAll').addEventListener('click', function () {
+    invoke('vc_compress_cancel_all').catch(function () {})
+    setFoot('正在停止全部压缩任务并清理临时文件…', 'warn')
+  })
+
+  // 历史记录按钮
+  $('btnHistory').addEventListener('click', function () {
+    state.historyOpen = !state.historyOpen
+    renderHistory()
+    if (state.historyOpen) refreshHistory()
+  })
+  $('btnHistClose').addEventListener('click', function () {
+    state.historyOpen = false
+    renderHistory()
+  })
+  $('btnHistRefresh').addEventListener('click', refreshHistory)
+  $('btnHistClear').addEventListener('click', async function () {
+    if (!state.history.length) return
+    if (!window.confirm('确定清空全部压缩记录吗？（不会删除已生成的视频文件）')) return
+    await invoke('vc_compress_clear_history').catch(function () {})
+    await refreshHistory()
+    toast('已清空压缩记录')
+  })
+  $('historyBody').addEventListener('click', async function (e) {
+    var btn = e.target.closest('button[data-hact]')
+    if (!btn) return
+    var act = btn.getAttribute('data-hact')
+    if (act === 'reveal') {
+      await invoke('vc_concat_reveal_file', { path: btn.getAttribute('data-path') })
+    } else if (act === 'play') {
+      var ok = await invoke('vc_concat_play_file', { path: btn.getAttribute('data-path') })
+      if (!ok) toast('无法打开文件（可能已被移动或删除）')
+    } else if (act === 'del') {
+      state.history = await invoke('vc_compress_delete_history', { id: btn.getAttribute('data-id') }) || []
+      renderHistory()
+    }
+  })
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && state.historyOpen && !dlg.open) {
+      state.historyOpen = false
+      renderHistory()
+    }
+  })
+
+  // ---------------- 主壳消息转发（主题 / 拖拽 / Tauri 事件） ----------------
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== window.location.origin) return
+    var d = ev.data || {}
+    if (d.type === 'devbox-theme') {
+      if (d.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark')
+      else document.documentElement.removeAttribute('data-theme')
+    } else if (d.type === 'devbox-tauri-event') {
+      if (d.event === 'compress-progress') handleCompressProgress(d.payload || {})
+      else if (d.event === 'compress-item') handleCompressItem(d.payload || {})
+      else if (d.event === 'compress-done') handleCompressDone(d.payload || {})
+    } else if (d.type === 'devbox-drop' && Array.isArray(d.paths) && d.paths.length) {
+      if (state.historyOpen) {
+        state.historyOpen = false
+        renderHistory()
+      }
+      scanAndMergePaths(d.paths, false)
+    }
+  })
+
+  // ---------------- 初始化 ----------------
+  async function init() {
+    state.settings = defaultSettings()
+    if (!invoke) {
+      applySettingsToUI()
+      return
+    }
+    try {
+      var results = await Promise.all([
+        invoke('vc_compress_get_config').catch(function () { return null }),
+        invoke('vc_compress_get_presets').catch(function () { return [] })
+      ])
+      if (results[0]) {
+        state.settings = Object.assign(defaultSettings(), results[0])
+      }
+      state.presets = Array.isArray(results[1]) ? results[1] : []
+    } catch (_) {}
+
+    renderPresetOptions()
+    applySettingsToUI()
+    refreshEnvStatus()
+    refreshHistory()
+
+    if (listen && window === window.parent) {
+      listen('compress-progress', function (ev) { handleCompressProgress(ev.payload || {}) }).catch(function () {})
+      listen('compress-item', function (ev) { handleCompressItem(ev.payload || {}) }).catch(function () {})
+      listen('compress-done', function (ev) { handleCompressDone(ev.payload || {}) }).catch(function () {})
+    }
+  }
+
+  init()
+})()
+</script>
+</body>
+</html>

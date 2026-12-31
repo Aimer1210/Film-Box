@@ -926,6 +926,42 @@ pub fn move_file_safe(
     })
 }
 
+fn validate_classify_move_item(
+    src: &Path,
+    tgt: &Path,
+    canon_target_root: &Path,
+) -> Result<(), String> {
+    if !src.is_file() {
+        return Err("源文件不存在".into());
+    }
+    if !is_video_ext(src) {
+        return Err("仅允许移动视频文件".into());
+    }
+    if !is_video_ext(tgt) {
+        return Err("目标文件必须是视频扩展名".into());
+    }
+    if tgt
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("目标路径包含非法上级目录跳转（..）".into());
+    }
+    let existing_ancestor = tgt
+        .ancestors()
+        .skip(1)
+        .find(|p| !p.as_os_str().is_empty() && p.exists())
+        .ok_or_else(|| "目标路径的父目录不可用".to_string())?;
+    let canon_anc = fs::canonicalize(existing_ancestor)
+        .map_err(|e| format!("无法校验目标目录边界：{}", e))?;
+    if !canon_anc.starts_with(canon_target_root) {
+        return Err("目标路径超出选定的目标根目录".into());
+    }
+    if canon_anc == canon_target_root && tgt == canon_target_root {
+        return Err("目标路径不能是目标根目录本身".into());
+    }
+    Ok(())
+}
+
 /// `cancel` 置位后停止处理剩余文件；跨盘复制进行中置位时，该文件会被清理并按已取消处理
 pub fn execute_plan<F>(req: ExecuteRequest, cancel: Option<&AtomicBool>, mut on_progress: F) -> ExecuteResult
 where
@@ -946,6 +982,20 @@ where
     let mut log_lines: Vec<String> = Vec::new();
     let mut processed = 0usize;
 
+    let canon_target_root = {
+        let tr = req.target_root.trim();
+        if tr.is_empty() {
+            Err("目标根目录无效或不存在".to_string())
+        } else {
+            let p = Path::new(tr);
+            if !p.is_dir() {
+                Err("目标根目录无效或不存在".to_string())
+            } else {
+                fs::canonicalize(p).map_err(|e| format!("目标根目录无效或不存在：{}", e))
+            }
+        }
+    };
+
     for it in &req.items {
         if it.action != "move" {
             res.skipped += 1;
@@ -959,6 +1009,28 @@ where
         }
         let src = Path::new(&it.src_path);
         let tgt = Path::new(&it.target_path);
+        let validation = match &canon_target_root {
+            Ok(root) => validate_classify_move_item(src, tgt, root),
+            Err(msg) => Err(msg.clone()),
+        };
+        if let Err(msg) = validation {
+            res.failed += 1;
+            res.errors.push(ExecuteErrorItem {
+                file: it.file.clone(),
+                message: msg.clone(),
+            });
+            log_lines.push(format!("[拒绝] {} -> {}  ({})", it.src_path, it.target_path, msg));
+            processed += 1;
+            on_progress(MoveProgressEvent {
+                done: processed,
+                total: total_movable,
+                current_file: it.file.clone(),
+                moved: res.moved,
+                skipped: res.skipped,
+                failed: res.failed,
+            });
+            continue;
+        }
         match move_file_safe(src, tgt, req.overwrite, &stamp, cancel) {
             Ok(MoveOutcome::Moved { overwritten }) => {
                 res.moved += 1;
@@ -1003,20 +1075,29 @@ where
         });
     }
 
-    if req.write_log && !log_lines.is_empty() && !req.src_dir.is_empty() {
-        let log_file = PathBuf::from(&req.src_dir).join(format!("_视频分类日志_{}.txt", stamp));
-        let header = format!(
-            "\u{FEFF}视频分类执行记录\r\n时间：{}\r\n源目录：{}\r\n目标根：{}\r\n成功：{}，跳过：{}，覆盖：{}，失败：{}\r\n----------------------------------------\r\n",
-            Local::now().format("%Y-%m-%d %H:%M:%S"),
-            req.src_dir,
-            req.target_root,
-            res.moved,
-            res.skipped,
-            res.overwritten,
-            res.failed
-        );
-        if fs::write(&log_file, format!("{}{}", header, log_lines.join("\r\n"))).is_ok() {
-            res.log_path = log_file.to_string_lossy().to_string();
+    if req.write_log && !log_lines.is_empty() {
+        let log_dir = if !req.src_dir.trim().is_empty() && Path::new(req.src_dir.trim()).is_dir() {
+            Some(PathBuf::from(req.src_dir.trim()))
+        } else if !req.target_root.trim().is_empty() && Path::new(req.target_root.trim()).is_dir() {
+            Some(PathBuf::from(req.target_root.trim()))
+        } else {
+            None
+        };
+        if let Some(dir) = log_dir {
+            let log_file = dir.join(format!("_视频分类日志_{}.txt", stamp));
+            let header = format!(
+                "\u{FEFF}视频分类执行记录\r\n时间：{}\r\n源目录：{}\r\n目标根：{}\r\n成功：{}，跳过：{}，覆盖：{}，失败：{}\r\n----------------------------------------\r\n",
+                Local::now().format("%Y-%m-%d %H:%M:%S"),
+                req.src_dir,
+                req.target_root,
+                res.moved,
+                res.skipped,
+                res.overwritten,
+                res.failed
+            );
+            if fs::write(&log_file, format!("{}{}", header, log_lines.join("\r\n"))).is_ok() {
+                res.log_path = log_file.to_string_lossy().to_string();
+            }
         }
     }
 
@@ -1288,6 +1369,61 @@ mod tests {
         let res = execute_plan(req, Some(&cancel), |_| {});
         assert!(res.cancelled);
         assert_eq!(res.moved, 0);
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn execute_plan_rejects_escape_and_non_video_targets() {
+        let base = std::env::temp_dir().join(format!("filmbox_cls_guard_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let src = base.join("src");
+        let root = base.join("root");
+        let outside = base.join("outside");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+
+        let vid_src = src.join("ABC-001.mp4");
+        let txt_src = src.join("note.txt");
+        let victim = outside.join("ABC-001.mp4");
+        fs::write(&vid_src, b"new-video").unwrap();
+        fs::write(&txt_src, b"not-a-video").unwrap();
+        fs::write(&victim, b"keep-me").unwrap();
+
+        let req = ExecuteRequest {
+            src_dir: src.to_string_lossy().to_string(),
+            target_root: root.to_string_lossy().to_string(),
+            items: vec![
+                ExecuteItem {
+                    file: "ABC-001.mp4".into(),
+                    src_path: vid_src.to_string_lossy().to_string(),
+                    target_path: victim.to_string_lossy().to_string(),
+                    action: "move".into(),
+                },
+                ExecuteItem {
+                    file: "ABC-001.mp4".into(),
+                    src_path: vid_src.to_string_lossy().to_string(),
+                    target_path: root.join("..").join("outside").join("ABC-001.mp4").to_string_lossy().to_string(),
+                    action: "move".into(),
+                },
+                ExecuteItem {
+                    file: "note.txt".into(),
+                    src_path: txt_src.to_string_lossy().to_string(),
+                    target_path: root.join("note.txt").to_string_lossy().to_string(),
+                    action: "move".into(),
+                },
+            ],
+            overwrite: true,
+            write_log: false,
+        };
+
+        let res = execute_plan(req, None, |_| {});
+        assert_eq!(res.moved, 0);
+        assert_eq!(res.failed, 3);
+        assert_eq!(fs::read(&victim).unwrap(), b"keep-me");
+        assert!(vid_src.exists());
+        assert!(txt_src.exists());
 
         let _ = fs::remove_dir_all(&base);
     }

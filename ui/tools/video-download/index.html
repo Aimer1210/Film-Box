@@ -522,7 +522,10 @@
   .msrc.s-missav .mdot { background: #ff2d55; }
   .msrc.st-bad { border-color: var(--red-bd); background: var(--red-bg); color: var(--red); }
   .msrc.st-run { border-color: var(--blue-bd); color: var(--primary); }
+  .msrc .merr { opacity: .92; font-weight: 500; padding-left: 1px; }
   .msrc .mini { height: 18px; padding: 0 6px; font-size: 10px; margin-left: 2px; border-radius: 4px; }
+  .msrc.st-bad { gap: 4px; }
+  .msrc .mini:focus-visible, .group-head .mini:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
   .src-badge {
     font-size: 9.5px;
     font-weight: 500;
@@ -710,9 +713,9 @@
   .rgroups.multi::-webkit-scrollbar { height: 7px; }
   .rgroups.multi::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; }
   .gcol {
-    flex: 1 1 300px;
-    min-width: 256px;
-    max-width: 340px;
+    flex: 1 1 320px;
+    min-width: 288px;
+    max-width: 390px;
     border: 1px solid var(--card-border);
     border-radius: 14px;
     background: var(--col-bg);
@@ -751,8 +754,8 @@
   .rgroups.multi .tag { font-size: 9.5px; padding: 0 5px; line-height: 16px; border-radius: 4px; }
   .rgroups.multi .row .size { min-width: 0; width: auto; text-align: left; font-size: 11px; }
   .rgroups.multi .row .date { width: auto; text-align: left; font-size: 10.5px; }
-  .rgroups.multi .row .mini { height: 21px; padding: 0 7px; font-size: 10.5px; border-radius: 5px; }
-  .rgroups.multi .row [data-act="send"] { margin-left: auto; }
+  .rgroups.multi .row .racts { margin-left: auto; gap: 4px; }
+  .rgroups.multi .row .mini { height: 22px; padding: 0 7px; font-size: 10.5px; border-radius: 5px; }
   .rgroups.multi .row .st { max-width: 100%; font-size: 10.5px; margin-left: auto; }
   .rgroups.multi .cands { padding: 7px 8px; font-size: 11px; }
 
@@ -854,6 +857,7 @@
   .row .date { font-size: 11.5px; color: var(--text-3); flex-shrink: 0; width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
   .row .st { flex-shrink: 0; font-size: 11.5px; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .st.bad { white-space: normal; }
+  .row .racts { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
   .mini {
     height: 25px;
@@ -878,7 +882,30 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(0, 122, 255, 0.22);
   }
   .mini.primary:hover { background: var(--primary-hover); }
+  .mini.bc { color: #0f766e; border-color: rgba(15, 118, 110, 0.30); background: rgba(13, 148, 136, 0.08); }
+  .mini.bc:hover { background: rgba(13, 148, 136, 0.16); color: #0f766e; }
+  html[data-theme="dark"] .mini.bc { color: #5eead4; border-color: rgba(94, 234, 212, 0.32); background: rgba(20, 184, 166, 0.14); }
+  html[data-theme="dark"] .mini.bc:hover { background: rgba(20, 184, 166, 0.24); }
+  .mini.bc.running { opacity: .78; cursor: wait; }
   .mini.done { background: var(--green-bg); border-color: var(--green-bd); color: var(--green); box-shadow: none; }
+  .btn.bc-btn { background: #0d9488; border-color: transparent; color: #fff; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 3px rgba(13, 148, 136, 0.28); }
+  .btn.bc-btn:hover { background: #0f766e; }
+  .bc-fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .bc-fieldset legend { font-size: 13px; font-weight: 550; color: var(--text-1); margin-bottom: 6px; padding: 0; width: 100%; }
+  .bc-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; min-height: 26px; }
+  .bc-opt input[type="checkbox"], .bc-opt input[type="radio"] { accent-color: var(--primary); width: 15px; height: 15px; margin: 0; cursor: pointer; }
+  .bc-opt input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .bc-text { height: 29px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; font-size: 12px; background: var(--bg-soft); color: var(--text-1); font-family: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+  .bc-text:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); background: var(--bg); }
+  .bc-text.wide { min-width: 240px; flex: 1; }
+  .bc-text.tag { width: 92px; }
+  .bc-subgrid { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 8px; }
+  .bc-tag-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
+  .bc-tag-row label { min-width: 90px; color: var(--text-2); }
+  .bc-status { font-size: 11.5px; color: var(--text-3); line-height: 1.6; margin-top: 4px; word-break: break-all; }
+  .bc-status.ok { color: var(--green); }
+  .bc-status.bad { color: var(--red); }
+  .bc-sel { height: 29px; min-width: 260px; max-width: 100%; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; font-size: 12px; background: var(--bg-soft); color: var(--text-1); }
   .mini.danger { color: var(--red); border-color: var(--red-bd); }
   .mini.danger:hover { background: var(--red-bg); color: var(--red); }
   .mini:disabled { opacity: .48; cursor: default; }
@@ -1381,6 +1408,8 @@
   <section class="pane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" style="display:none">
     <div class="sec-title">常用设置与快捷唤醒</div>
     <div id="prefCard"></div>
+    <div class="sec-title">BitComet 自动过滤下载（WebUI API）</div>
+    <div id="bcCard"></div>
     <div class="sec-title">运行环境</div>
     <div id="envList"></div>
     <div class="help" id="helpText"></div>
@@ -1389,9 +1418,10 @@
 
 <div class="batch-bar" id="batchBar">
   <span class="batch-count" id="batchCount">已选 0 项</span>
-  <button class="btn primary" id="btnBatchSend" data-act="batch-send">一键发给迅雷</button>
-  <button class="btn" id="btnBatchCopy" data-act="batch-copy">批量复制</button>
-  <button class="btn" id="btnBatchClear" data-act="batch-clear">清空</button>
+  <button type="button" class="btn primary" id="btnBatchSend" data-act="batch-send">一键发给迅雷</button>
+  <button type="button" class="btn bc-btn" id="btnBatchSendBc" data-act="batch-send-bc">一键发给彗星</button>
+  <button type="button" class="btn" id="btnBatchCopy" data-act="batch-copy">批量复制</button>
+  <button type="button" class="btn" id="btnBatchClear" data-act="batch-clear">清空</button>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -1428,6 +1458,22 @@
     },
     'update-progress': function (p) {
       if (typeof onUpdateProgress === 'function') onUpdateProgress(p)
+    },
+    'bitcomet-job': function (p) {
+      if (typeof onBitCometJob === 'function') onBitCometJob(p)
+    },
+    'config-updated': function (cfg) {
+      if (!cfg || !cfg.version) return
+      state.cfg = cfg
+      syncCloseButtonTip()
+      renderModeSwitch()
+      renderChips()
+      renderFilterBar()
+      renderHist()
+      if (state.tab === 'settings') {
+        renderPrefs()
+        renderBitCometCard()
+      }
     }
   }
 
@@ -1476,6 +1522,18 @@
     findExisting: function (code) { return invoke('find_existing_cmd', { code: code }) },
     sendToHandler: function (link, opts) { return invoke('send_to_handler_cmd', { link: link, name: (opts && opts.name) || '' }) },
     sendBatchToHandler: function (items) { return invoke('send_batch_to_handler_cmd', { items: items }) },
+    testBitComet: function (port) { return invoke('bitcomet_test_cmd', { port: port || null }) },
+    sendToBitComet: function (link, opts) {
+      return invoke('send_to_bitcomet_cmd', {
+        link: link,
+        name: (opts && opts.name) || '',
+        code: (opts && opts.code) || '',
+        mode: (opts && opts.mode) || 'jav'
+      })
+    },
+    sendBatchToBitComet: function (items, mode) {
+      return invoke('send_batch_to_bitcomet_cmd', { items: items, mode: mode || 'jav' })
+    },
     getMarks: function () { return invoke('get_marks_cmd') },
     saveMarks: function (updates) { return invoke('save_marks_cmd', { updates: updates }) },
     clearMarks: function () { return invoke('clear_marks_cmd') },
@@ -1512,6 +1570,9 @@
         },
         loadMore: function (code, sourceId) {
           return invoke('load_more_cmd', { searchId: sid, code: code, sourceId: sourceId })
+        },
+        retrySource: function (code, sourceId, mode) {
+          return invoke('retry_source_cmd', { searchId: sid, code: code, sourceId: sourceId, mode: mode || 'jav' })
         }
       }
     }
@@ -1608,7 +1669,10 @@
     histLocal: {},    // code → { loading, checked, ok, files, reason }
     histChecking: false,
     histOpen: false,
-    update: { checking: false, installing: false, info: null, progress: null, error: '' }
+    update: { checking: false, installing: false, info: null, progress: null, error: '' },
+    bcJobs: {},     // 磁力特征码 → { status, message, selectedCount, totalCount, skippedCount, saveFolder, matchedTag }
+    bcInfo: null,   // BitComet 连接检测缓存 { ok, version, defaultDir, dirs, reason }
+    bcTesting: false
   }
 
   // ---------------- 工具 ----------------
@@ -1696,7 +1760,14 @@
     renderBatchBar()
     if (name === 'search') $('code').focus()
     if (name === 'history') renderHistoryPane()
-    if (name === 'settings') { renderPrefs(); renderSettings() }
+    if (name === 'settings') {
+      renderPrefs()
+      renderBitCometSettings()
+      renderSettings()
+      if (!state.bcInfo && !state.bcTesting && bcConfig().enabled) {
+        testBitCometConn(null, true)
+      }
+    }
   }
 
   // ---------------- 查询模式切换（JAV / FC2 两套逻辑） ----------------
@@ -2633,6 +2704,11 @@
         if (ids.indexOf(id) < 0) ids.push(id)
       })
     })
+    var ltxIdx = ids.indexOf('ltxlib')
+    if (ltxIdx > 0) {
+      ids.splice(ltxIdx, 1)
+      ids.unshift('ltxlib')
+    }
 
     var isMerged = !!(state.cfg && state.cfg.viewMode === 'merged')
     var pairs = []
@@ -2862,6 +2938,74 @@
     })
   }
 
+  /** 单个失败来源的重试：保留其他来源的结果，仅重新请求该番号 × 该来源 */
+  function retrySource(code, srcId) {
+    var run = state.run
+    var h = run && ((run.codeHandles && run.codeHandles[code]) || run.handle)
+    if (!run || !h || !h.retrySource) return
+    var srcs = run.sources[code] || (run.sources[code] = {})
+    var prev = srcs[srcId] || {}
+    if (prev.status === 'running') return
+    var prevReason = prev.reason || ''
+    var prevKind = prev.kind || ''
+    srcs[srcId] = {
+      rows: [],
+      status: 'running',
+      reason: '',
+      kind: '',
+      note: '',
+      ms: 0,
+      more: false,
+      remaining: 0,
+      loading: false
+    }
+    delete run.settled[code]
+    run.finished = false
+    setSearching(true)
+    renderResults()
+    var handleFail = function (msg) {
+      if (state.run !== run) return
+      srcs[srcId] = {
+        rows: [],
+        status: 'failed',
+        reason: msg || prevReason || '重试失败',
+        kind: msg ? '' : prevKind,
+        note: '',
+        ms: 0,
+        more: false,
+        remaining: 0,
+        loading: false
+      }
+      if (searchSettled(run, code)) {
+        run.settled[code] = true
+        if (run.codes.every(function (c) { return run.settled[c] })) finishSearch(run)
+      }
+      renderResults()
+      toast('重试失败：' + (msg || '当前会话已失效，请重新查询'))
+    }
+    h.retrySource(code, srcId, run.mode || currentMode()).then(function (ok) {
+      if (ok === false) handleFail('当前会话已失效，请重新查询')
+    }, function (e) {
+      handleFail((e && (e.reason || e.message)) || String(e || '未知原因'))
+    })
+  }
+
+  /** 将详细失败原因提炼为适合胶囊标签直接展示的简短文案（完整原因仍保留在 title 中） */
+  function shortFailReason(reason, kind) {
+    var r = String(reason || '').trim()
+    if (kind === 'nocookie') return '未设 Cookie'
+    if (kind === 'auth' || /Cookie 已失效|人机验证已失效|重新验证|重新内置窗口登录/.test(r)) return '需重新验证'
+    if (/需要登录/.test(r)) return '需登录'
+    if (/Cloudflare/i.test(r)) return 'CF 验证'
+    if (/超时/.test(r)) return '超时'
+    if (/代理/.test(r) && /连接失败|未开启|无效/.test(r)) return '代理异常'
+    if (/连接失败|网络请求失败/.test(r)) return '连接失败'
+    var m = /HTTP\s*(\d{3})/.exec(r)
+    if (m) return 'HTTP ' + m[1]
+    if (!r) return '失败'
+    return r.length > 10 ? r.slice(0, 10) + '…' : r
+  }
+
   function renderGroup(code, id) {
     var run = state.run
     var src = sourceById(id)
@@ -2893,10 +3037,11 @@
         ? '<span class="st ok">命中 ' + rows.length + ' 条' + (filtering ? ' · 筛出 ' + matched + ' 条' : '') + '</span>'
         : (hasCands ? '' : '<span class="st mute">没有搜到结果</span>')
     } else {
-      head += '<span class="st bad" title="' + esc(g.reason || '') + '">' + esc(g.reason || '搜索失败') + '</span>'
+      head += '<span class="st bad" title="' + esc(g.reason || '') + '">' + esc(g.reason || '搜索失败') + '</span>' +
+        '<button type="button" class="mini" data-act="retry-source" data-code="' + esc(code) + '" data-src="' + esc(id) + '" aria-label="重试 ' + esc(name) + '">重试</button>'
       if (g.kind === 'auth' || g.kind === 'nocookie') {
-        head += '<button class="mini primary" data-act="open-auth" data-src="' + esc(id) + '">内置窗口验证</button>' +
-          '<button class="mini" data-act="goto-cookie" data-src="' + esc(id) + '">粘贴 Cookie</button>'
+        head += '<button type="button" class="mini primary" data-act="open-auth" data-src="' + esc(id) + '" aria-label="内置窗口验证 ' + esc(name) + '">内置窗口验证</button>' +
+          '<button type="button" class="mini" data-act="goto-cookie" data-src="' + esc(id) + '" aria-label="粘贴 Cookie ' + esc(name) + '">粘贴 Cookie</button>'
       }
     }
     if (g.note) head += '<span class="note">' + esc(g.note) + '</span>'
@@ -2929,12 +3074,20 @@
       '<div class="group-body"' + (g.bodyMax ? ' style="--batch:' + g.bodyMax + 'px"' : '') + '>' + body + foot + '</div>' + cands + '</div>'
   }
 
+  function isLtxEntry(entry) {
+    if (!entry) return false
+    if (entry.refSrc === 'ltxlib') return true
+    return Array.isArray(entry.sourceIds) && entry.sourceIds.indexOf('ltxlib') >= 0
+  }
+
   function mergedSortScore(entry) {
     var r = entry.row
     var tags = r.tags || []
     if (isWebLink(r.link)) return -50000
     var isNear = tags.indexOf('相近') >= 0
     var s = isNear ? -100000 : 0
+    // ltxlib 资源为无码修复版，默认置顶显示（同为 ltxlib 时仍按画质标签与体积排序）
+    if (!isNear && isLtxEntry(entry)) s += 10000
     if (tags.indexOf('字幕') >= 0) s += 130
     if (tags.indexOf('4K') >= 0) s += 115
     if (tags.indexOf('无码') >= 0) s += 95
@@ -2968,6 +3121,7 @@
             var ex = byKey[key]
             dupCount++
             if (ex.sources.indexOf(srcName) < 0) ex.sources.push(srcName)
+            if (Array.isArray(ex.sourceIds) && ex.sourceIds.indexOf(srcId) < 0) ex.sourceIds.push(srcId)
             var mergedTags = (ex.row.tags || []).slice()
             var rTags = r.tags || []
             var exNear = mergedTags.indexOf('相近') >= 0
@@ -3000,7 +3154,7 @@
               date: r.date,
               reason: r.reason
             }
-            var entry = { row: copyRow, refCode: code, refSrc: srcId, refIdx: i, sources: [srcName] }
+            var entry = { row: copyRow, refCode: code, refSrc: srcId, refIdx: i, sources: [srcName], sourceIds: [srcId] }
             byKey[key] = entry
             readyList.push(entry)
           }
@@ -3036,16 +3190,19 @@
       var cnt = (g.rows || []).length
       if (st === 'running') {
         anyRunning = true
-        srcStrip += '<span class="msrc s-' + esc(srcId) + ' st-run"><span class="mdot"></span>' + esc(name) + ' 搜索中…</span>'
+        srcStrip += '<span class="msrc s-' + esc(srcId) + ' st-run"><span class="mdot" aria-hidden="true"></span>' + esc(name) + ' 搜索中…</span>'
       } else if (st === 'done') {
-        srcStrip += '<span class="msrc s-' + esc(srcId) + '" title="' + esc(g.note || (name + ' 命中 ' + cnt + ' 条')) + '"><span class="mdot"></span>' + esc(name) + ' · ' + cnt + '</span>'
+        srcStrip += '<span class="msrc s-' + esc(srcId) + '" title="' + esc(g.note || (name + ' 命中 ' + cnt + ' 条')) + '"><span class="mdot" aria-hidden="true"></span>' + esc(name) + ' · ' + cnt + '</span>'
         if (g.more) moreList.push({ srcId: srcId, name: name, remaining: g.remaining || 0, loading: !!g.loading })
         if (g.candidates && g.candidates.length) {
           g.candidates.forEach(function (c) { if (candsSet.indexOf(c) < 0) candsSet.push(c) })
         }
       } else {
-        srcStrip += '<span class="msrc s-' + esc(srcId) + ' st-bad" title="' + esc(g.reason || '搜索失败') + '"><span class="mdot"></span>' + esc(name) + ' 失败' +
-          ((g.kind === 'auth' || g.kind === 'nocookie') ? '<button class="mini primary" data-act="open-auth" data-src="' + esc(srcId) + '">验证</button>' : '') +
+        var shortErr = shortFailReason(g.reason, g.kind)
+        srcStrip += '<span class="msrc s-' + esc(srcId) + ' st-bad" title="' + esc(g.reason || '搜索失败') + '"><span class="mdot" aria-hidden="true"></span>' + esc(name) +
+          '<span class="merr">· ' + esc(shortErr) + '</span>' +
+          '<button type="button" class="mini" data-act="retry-source" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" aria-label="重试 ' + esc(name) + '">重试</button>' +
+          ((g.kind === 'auth' || g.kind === 'nocookie') ? '<button type="button" class="mini primary" data-act="open-auth" data-src="' + esc(srcId) + '" aria-label="验证 ' + esc(name) + '">验证</button>' : '') +
           '</span>'
       }
     })
@@ -3136,15 +3293,34 @@
     if (r.state === 'ready') {
       var copiedTip = mark.copied ? ' title="已复制 · ' + esc(fmtTime(mark.copied)) + '"' : ''
       if (web) {
-        right = '<button class="mini primary" data-act="open-web" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '" title="在系统默认浏览器中打开此页面">打开</button>' +
+        right = '<div class="racts">' +
+          '<button class="mini primary" data-act="open-web" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '" title="在系统默认浏览器中打开此页面">打开</button>' +
           '<button class="mini' + (mark.copied ? ' done' : '') + '" data-act="copy" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '"' + copiedTip + '>' +
-          (mark.copied ? '已复制' : '复制') + '</button>'
+          (mark.copied ? '已复制' : '复制') + '</button>' +
+          '</div>'
       } else {
         var sentTip = mark.sent ? ' title="已发送 · ' + esc(fmtTime(mark.sent)) + '"' : ''
-        right = '<button class="mini primary' + (mark.sent ? ' done' : '') + '" data-act="send" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '"' + sentTip + '>' +
+        var bcBtn = ''
+        if (bcConfig().enabled && isMagnetLink(r.link)) {
+          var bj = state.bcJobs[key]
+          var bcCls = 'mini bc'
+          var bcTxt = '彗星'
+          var bcDis = ''
+          var bcTip = '发送到 BitComet（按设置自动过滤文件并按标签分目录）'
+          if (bj && bj.status === 'watching') {
+            bcCls += ' running'; bcTxt = '待过滤…'; bcDis = ' disabled'; bcTip = bj.message || '已加入 BitComet，等待文件列表后自动过滤…'
+          } else if (bj && bj.status === 'done') {
+            bcCls += ' done'; bcTxt = '已过滤'; bcTip = (bj.message || '已发送到 BitComet') + (bj.saveFolder ? (' · ' + bj.saveFolder) : '')
+          }
+          bcBtn = '<button type="button" class="' + bcCls + '" data-act="send-bc" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '" title="' + esc(bcTip) + '"' + bcDis + '>' + bcTxt + '</button>'
+        }
+        right = '<div class="racts">' +
+          '<button class="mini primary' + (mark.sent ? ' done' : '') + '" data-act="send" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '"' + sentTip + '>' +
           (mark.sent ? '已发送' : '迅雷') + '</button>' +
+          bcBtn +
           '<button class="mini' + (mark.copied ? ' done' : '') + '" data-act="copy" data-code="' + esc(code) + '" data-src="' + esc(srcId) + '" data-idx="' + i + '"' + copiedTip + '>' +
-          (mark.copied ? '已复制' : '复制') + '</button>'
+          (mark.copied ? '已复制' : '复制') + '</button>' +
+          '</div>'
       }
     } else if (r.state === 'pending') {
       right = '<span class="st running">' + esc(r.reason || '正在取磁力…') + '</span>'
@@ -3190,6 +3366,110 @@
           reject(new Error('没有可用的复制接口'))
         }
       } catch (e) { reject(e) }
+    })
+  }
+
+  function isMagnetLink(link) {
+    return /^magnet:/i.test(String(link || '').trim())
+  }
+
+  function bcConfig() {
+    var dflt = {
+      enabled: true,
+      port: 21151,
+      folderMode: 'auto_tag',
+      javTag: 'AV',
+      fc2Tag: 'FC2',
+      customDir: '',
+      minVideoMb: 100,
+      keepSubtitles: true,
+      excludeCategories: ['images', 'archives', 'docs', 'executables', 'other'],
+      excludeExts: [],
+      metadataTimeoutSec: 300
+    }
+    var cur = state.cfg && state.cfg.bitcomet
+    if (!cur || typeof cur !== 'object') return dflt
+    return {
+      enabled: typeof cur.enabled === 'boolean' ? cur.enabled : dflt.enabled,
+      port: parseInt(cur.port, 10) || dflt.port,
+      folderMode: cur.folderMode || dflt.folderMode,
+      javTag: cur.javTag != null ? String(cur.javTag) : dflt.javTag,
+      fc2Tag: cur.fc2Tag != null ? String(cur.fc2Tag) : dflt.fc2Tag,
+      customDir: cur.customDir != null ? String(cur.customDir) : '',
+      minVideoMb: cur.minVideoMb != null ? Math.max(0, parseInt(cur.minVideoMb, 10) || 0) : dflt.minVideoMb,
+      keepSubtitles: typeof cur.keepSubtitles === 'boolean' ? cur.keepSubtitles : dflt.keepSubtitles,
+      excludeCategories: Array.isArray(cur.excludeCategories) ? cur.excludeCategories.slice() : dflt.excludeCategories,
+      excludeExts: Array.isArray(cur.excludeExts) ? cur.excludeExts.slice() : [],
+      metadataTimeoutSec: Math.min(7200, Math.max(5, parseInt(cur.metadataTimeoutSec, 10) || dflt.metadataTimeoutSec))
+    }
+  }
+
+  function onBitCometJob(p) {
+    if (!p || !p.key) return
+    var k = linkKeyOf(p.key)
+    if (p.status === 'cancelled') {
+      delete state.bcJobs[k]
+      if (state.run) renderResults()
+      return
+    }
+    if (p.status === 'failed') {
+      delete state.bcJobs[k]
+      toast('BitComet 发送失败：' + (p.message || '未知原因'))
+      if (state.run) renderResults()
+      return
+    }
+    state.bcJobs[k] = {
+      status: p.status,
+      message: p.message || '',
+      selectedCount: p.selectedCount || 0,
+      totalCount: p.totalCount || 0,
+      skippedCount: p.skippedCount || 0,
+      saveFolder: p.saveFolder || '',
+      matchedTag: p.matchedTag || ''
+    }
+    if (p.status === 'done') {
+      persistMarks([{ key: k, sent: Date.now(), copied: null, code: p.code || '', name: p.name || '' }])
+      var dirNote = p.saveFolder ? ('（' + (p.matchedTag ? (p.matchedTag + ' → ') : '') + p.saveFolder + '）') : ''
+      toast((p.message || 'BitComet 已完成自动过滤') + dirNote)
+    }
+    if (state.run) scheduleRenderResults()
+  }
+
+  function doSendBitComet(code, srcId, idx, btn) {
+    var r = rowAt(code, srcId, idx)
+    if (!r || !r.link) return
+    if (!isMagnetLink(r.link)) {
+      toast('BitComet 不支持 ed2k 链接，请点击「迅雷」下载')
+      return
+    }
+    var key = linkKeyOf(r.link)
+    var mode = (state.run && state.run.mode) || currentMode()
+    if (btn) { btn.disabled = true; btn.textContent = '添加中…' }
+    svc.sendToBitComet(r.link, { name: r.name, code: code, mode: mode }).then(function (res) {
+      if (res && res.ok) {
+        persistMarks([{ key: key, sent: Date.now(), copied: null, code: code, name: r.name || '' }])
+        if (!state.bcJobs[key]) {
+          state.bcJobs[key] = {
+            status: 'watching',
+            message: '已加入 BitComet，等待文件列表后自动过滤…',
+            saveFolder: res.saveFolder || '',
+            matchedTag: res.matchedTag || ''
+          }
+        }
+        if (state.run) renderResults()
+        var dirNote = res.saveFolder ? ('（' + (res.matchedTag ? (res.matchedTag + ' → ') : '') + res.saveFolder + '）') : ''
+        toast('已秒加到 BitComet' + dirNote + '，拿到文件列表后自动过滤多余文件')
+      } else {
+        delete state.bcJobs[key]
+        if (state.run) renderResults()
+        else if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '彗星' }
+        toast('BitComet 发送失败：' + ((res && res.reason) || '未知原因'))
+      }
+    }, function (e) {
+      delete state.bcJobs[key]
+      if (state.run) renderResults()
+      else if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '彗星' }
+      toast('BitComet 发送失败：' + ((e && (e.reason || e.message)) || '未知原因'))
     })
   }
 
@@ -3263,6 +3543,8 @@
     var count = Object.keys(state.selected).length
     var visible = count > 0 && state.tab === 'search'
     $('batchCount').textContent = '已选 ' + count + ' 项'
+    var bcBtn = $('btnBatchSendBc')
+    if (bcBtn) bcBtn.style.display = bcConfig().enabled ? '' : 'none'
     bar.classList.toggle('show', visible)
     document.body.classList.toggle('has-batch', visible)
   }
@@ -3273,12 +3555,13 @@
     renderBatchBar()
   }
 
-  function scoreRowForPick(r) {
+  function scoreRowForPick(r, entry) {
     var tags = r.tags || []
     if (tags.indexOf('相近') >= 0) return -1e9
     var mark = state.marks[linkKeyOf(r.link)] || {}
     var s = 0
     if (!mark.sent) s += 500
+    if (isLtxEntry(entry)) s += 10000
     if (tags.indexOf('字幕') >= 0) s += 130
     if (tags.indexOf('4K') >= 0) s += 110
     if (tags.indexOf('无码') >= 0) s += 95
@@ -3310,7 +3593,7 @@
       merged.forEach(function (ent) {
         var r = ent.row
         if (r.state !== 'ready' || !r.link || isWebLink(r.link) || !matchesFilters(r)) return
-        var sc = scoreRowForPick(r) + (ent.sources.length > 1 ? 15 : 0)
+        var sc = scoreRowForPick(r, ent) + (ent.sources.length > 1 ? 15 : 0)
         if (sc > bestScore) {
           bestScore = sc
           best = { key: linkKeyOf(r.link), link: r.link, name: r.name || '', code: code, srcId: ent.refSrc }
@@ -3351,13 +3634,71 @@
         state.selected = {}
         if (state.run) renderResults()
         renderBatchBar()
-        toast('已将 ' + (res.sent || list.length) + ' 条任务一次性交给迅雷，请在迅雷窗口里确认保存位置')
+        var modeTip = res.via === 'protocol' ? '逐条' : '一次性'
+        toast('已将 ' + (res.sent || list.length) + ' 条任务' + modeTip + '交给迅雷，请在迅雷窗口里确认保存位置')
       } else {
         toast('批量发送失败：' + ((res && res.reason) || '未知原因'))
       }
     }, function (e) {
       restore()
       toast('批量发送失败：' + ((e && (e.reason || e.message)) || '未知原因'))
+    })
+  }
+
+  function doBatchSendBc() {
+    var keys = Object.keys(state.selected)
+    if (!keys.length) return
+    var list = keys.map(function (k) { return state.selected[k] })
+    var btn = $('btnBatchSendBc')
+    if (btn) { btn.disabled = true; btn.textContent = '提交中…' }
+    var restore = function () {
+      if (btn) { btn.disabled = false; btn.textContent = '一键发给彗星' }
+    }
+    var mode = (state.run && state.run.mode) || currentMode()
+    svc.sendBatchToBitComet(list.map(function (it) {
+      return { link: it.link, name: it.name || '', code: it.code || '' }
+    }), mode).then(function (res) {
+      restore()
+      if (res && res.ok) {
+        if (res.queued > 0) {
+          var now = Date.now()
+          var markUpdates = []
+          ;(res.jobs || []).forEach(function (j) {
+            if (!j || !j.ok || !j.key) return
+            var jk = linkKeyOf(j.key)
+            if (!state.bcJobs[jk]) {
+              state.bcJobs[jk] = {
+                status: 'watching',
+                message: '已加入 BitComet，等待文件列表后自动过滤…',
+                saveFolder: j.saveFolder || '',
+                matchedTag: j.matchedTag || ''
+              }
+            }
+            var orig = state.selected[jk]
+            markUpdates.push({
+              key: jk,
+              sent: now,
+              copied: null,
+              code: (orig && orig.code) || '',
+              name: (orig && orig.name) || ''
+            })
+          })
+          if (markUpdates.length) persistMarks(markUpdates)
+          state.selected = {}
+          if (state.run) renderResults()
+          renderBatchBar()
+        }
+        var parts = []
+        if (res.queued > 0) parts.push('已将 ' + res.queued + ' 条磁力秒加到 BitComet，后台将自动过滤多余文件')
+        if (res.skippedEd2k > 0) parts.push('跳过 ' + res.skippedEd2k + ' 条 ed2k（请用迅雷）')
+        if (res.failed > 0) parts.push(res.failed + ' 条失败')
+        toast(parts.join('，') || '没有可发送到 BitComet 的任务')
+      } else {
+        toast('批量发给彗星失败：' + ((res && res.reason) || '未知原因'))
+      }
+    }, function (e) {
+      restore()
+      toast('批量发给彗星失败：' + ((e && (e.reason || e.message)) || '未知原因'))
     })
   }
 
@@ -3928,6 +4269,7 @@
   }
 
   function envProblems() {
+    renderSettings()
     var env = state.env
     var out = { list: [], proxyText: '' }
     if (!env) return out
@@ -3959,6 +4301,7 @@
 
   function renderSettings() {
     renderPrefs()
+    renderBitCometSettings()
     var env = state.env
     if (!env) { $('envList').innerHTML = '<div class="empty">正在检测环境…</div>'; return }
     var html = '<div class="kv">'
@@ -4259,6 +4602,218 @@
     return hk.split('+').join(' + ')
   }
 
+  function formatBcTagMatch(tag, dirs) {
+    var want = String(tag || '').trim()
+    if (!want) return '未指定标签（将用默认目录）'
+    if (!Array.isArray(dirs) || !dirs.length) return '连接 BitComet 后显示对应目录'
+    var low = want.toLowerCase()
+    for (var i = 0; i < dirs.length; i++) {
+      var ts = dirs[i].tags || []
+      for (var j = 0; j < ts.length; j++) {
+        if (String(ts[j] || '').toLowerCase() === low) {
+          return '→ ' + dirs[i].path
+        }
+      }
+    }
+    return '未找到同名标签（将回退默认目录）'
+  }
+
+  function testBitCometConn(portOverride, silent) {
+    state.bcTesting = true
+    if (state.tab === 'settings') renderBitCometSettings()
+    return svc.testBitComet(portOverride).then(function (res) {
+      state.bcTesting = false
+      state.bcInfo = res || { ok: false, dirs: [], reason: '未知错误' }
+      if (state.tab === 'settings') renderBitCometSettings()
+      if (!silent) {
+        toast(state.bcInfo.ok
+          ? ('已连接 BitComet ' + (state.bcInfo.version || '') + '，读到 ' + (state.bcInfo.dirs || []).length + ' 个目录')
+          : ('连接 BitComet 失败：' + (state.bcInfo.reason || '未知原因')))
+      }
+    }, function (e) {
+      state.bcTesting = false
+      state.bcInfo = { ok: false, dirs: [], reason: String((e && (e.reason || e.message)) || e) }
+      if (state.tab === 'settings') renderBitCometSettings()
+      if (!silent) toast('连接 BitComet 失败：' + state.bcInfo.reason)
+    })
+  }
+
+  function saveBitCometConfig(nextBc, okMsg) {
+    if (!state.cfg) return
+    state.cfg.bitcomet = nextBc
+    svc.saveConfig(state.cfg).then(function (r) {
+      if (!r || !r.ok) { toast((r && r.reason) || '保存失败'); return }
+      state.cfg = r.config
+      if (state.tab === 'settings') renderBitCometSettings()
+      if (state.run) renderResults()
+      renderBatchBar()
+      if (okMsg) toast(okMsg)
+    })
+  }
+
+  function renderBitCometSettings() {
+    var el = $('bcCard')
+    if (!el || !state.cfg) return
+    var bc = bcConfig()
+    var info = state.bcInfo
+    var dirs = (info && info.ok && Array.isArray(info.dirs)) ? info.dirs : []
+    var tagList = []
+    dirs.forEach(function (d) {
+      ;(d.tags || []).forEach(function (t) {
+        if (t && tagList.indexOf(t) < 0) tagList.push(t)
+      })
+    })
+    var tagDatalist = '<datalist id="bcTagList">' + tagList.map(function (t) {
+      return '<option value="' + esc(t) + '"></option>'
+    }).join('') + '</datalist>'
+
+    var statusCls = 'bc-status'
+    var statusText = '点击「测试连接并刷新目录」可自动读取 BitComet 标签与下载路径。'
+    if (state.bcTesting) {
+      statusText = '正在连接 BitComet WebUI（127.0.0.1:' + bc.port + '）…'
+    } else if (info && info.ok) {
+      statusCls = 'bc-status ok'
+      var tagPairs = []
+      dirs.forEach(function (d) {
+        if (d.tags && d.tags.length) tagPairs.push(d.tags.join('/') + ' → ' + d.path)
+      })
+      statusText = '已连接 BitComet ' + (info.version || '') + ' · 默认目录：' + (info.defaultDir || '未返回') +
+        (tagPairs.length ? (' · 标签目录：' + tagPairs.join('；')) : '')
+    } else if (info && !info.ok) {
+      statusCls = 'bc-status bad'
+      statusText = '未连接：' + (info.reason || '连接失败')
+    }
+
+    var folderDetail = ''
+    if (bc.folderMode === 'auto_tag') {
+      folderDetail =
+        '<div class="bc-subgrid">' +
+          '<div class="bc-tag-row">' +
+            '<label for="bcJavTag">JAV 模式标签</label>' +
+            '<input type="text" id="bcJavTag" class="bc-text tag" list="bcTagList" data-bc="javTag" value="' + esc(bc.javTag) + '" placeholder="AV" autocorrect="off" autocapitalize="none" spellcheck="false">' +
+            '<span class="chips-hint">' + esc(formatBcTagMatch(bc.javTag, dirs)) + '</span>' +
+          '</div>' +
+          '<div class="bc-tag-row">' +
+            '<label for="bcFc2Tag">FC2 模式标签</label>' +
+            '<input type="text" id="bcFc2Tag" class="bc-text tag" list="bcTagList" data-bc="fc2Tag" value="' + esc(bc.fc2Tag) + '" placeholder="FC2" autocorrect="off" autocapitalize="none" spellcheck="false">' +
+            '<span class="chips-hint">' + esc(formatBcTagMatch(bc.fc2Tag, dirs)) + '</span>' +
+          '</div>' +
+          tagDatalist +
+        '</div>'
+    } else if (bc.folderMode === 'custom') {
+      var opts = ''
+      var seen = {}
+      if (bc.customDir) {
+        seen[bc.customDir] = true
+        opts += '<option value="' + esc(bc.customDir) + '" selected>' + esc(bc.customDir) + '</option>'
+      }
+      dirs.forEach(function (d) {
+        if (seen[d.path]) return
+        seen[d.path] = true
+        var lbl = d.path + (d.tags && d.tags.length ? ('（标签: ' + d.tags.join('/') + '）') : '')
+        opts += '<option value="' + esc(d.path) + '">' + esc(lbl) + '</option>'
+      })
+      if (!opts) opts = '<option value="">请先点「测试连接」拉取目录</option>'
+      folderDetail =
+        '<div class="bc-subgrid">' +
+          '<div class="bc-tag-row">' +
+            '<label for="bcCustomDir">固定下载目录</label>' +
+            '<select id="bcCustomDir" class="bc-sel" data-bc="customDir">' + opts + '</select>' +
+          '</div>' +
+        '</div>'
+    }
+
+    var cats = [
+      { id: 'images', label: '图片（jpg / png / webp / gif…）' },
+      { id: 'archives', label: '压缩包（zip / rar / 7z / tar…）' },
+      { id: 'docs', label: '文档与广告页（txt / url / html / mht / nfo / torrent…）' },
+      { id: 'audio', label: '音频（mp3 / flac / aac / wav…）' },
+      { id: 'executables', label: '可执行与安装包（exe / apk / msi / bat…）' },
+      { id: 'other', label: '其他未分类文件' }
+    ]
+    var catChecks = cats.map(function (c) {
+      var on = bc.excludeCategories.indexOf(c.id) >= 0
+      return '<label class="bc-opt"><input type="checkbox" data-bc-cat="' + c.id + '"' + (on ? ' checked' : '') + '><span>' + esc(c.label) + '</span></label>'
+    }).join('')
+
+    el.innerHTML = '<div class="kv">' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<div class="pref-title">启用 BitComet 下载按钮（「彗星」）</div>' +
+          '<div class="pref-desc">在磁力链接旁显示「彗星」按钮（ed2k 自动隐藏，请用迅雷）。需在 BitComet「选项 → 远程下载」开启网页版远程访问并勾选「localhost客户端免于登录认证」。</div>' +
+        '</div>' +
+        '<span class="switch"><input type="checkbox" data-bc="enabled"' + (bc.enabled ? ' checked' : '') + '>' +
+        '<span class="track"></span><span class="knob"></span></span>' +
+      '</div>' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<label for="bcPort" class="pref-title" style="display:block">WebUI 端口与连接状态</label>' +
+          '<div class="' + statusCls + '" aria-live="polite">' + esc(statusText) + '</div>' +
+        '</div>' +
+        '<div class="pref-ctrl">' +
+          '<input type="number" id="bcPort" class="pref-num" inputmode="numeric" min="1" max="65535" step="1" data-bc="port" value="' + esc(bc.port) + '">' +
+          '<button type="button" class="mini primary" data-act="bc-test"' + (state.bcTesting ? ' disabled' : '') + '>' + (state.bcTesting ? '检测中…' : '测试连接并刷新目录') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<fieldset class="bc-fieldset">' +
+            '<legend>保存路径策略</legend>' +
+            '<label class="bc-opt"><input type="radio" name="bcFolderMode" value="auto_tag" data-bc="folderMode"' + (bc.folderMode === 'auto_tag' ? ' checked' : '') + '><span>按 BitComet 标签自动分目录（推荐）</span></label>' +
+            '<label class="bc-opt"><input type="radio" name="bcFolderMode" value="default" data-bc="folderMode"' + (bc.folderMode === 'default' ? ' checked' : '') + '><span>总是用默认目录</span></label>' +
+            '<label class="bc-opt"><input type="radio" name="bcFolderMode" value="custom" data-bc="folderMode"' + (bc.folderMode === 'custom' ? ' checked' : '') + '><span>固定指定目录</span></label>' +
+          '</fieldset>' +
+          folderDetail +
+        '</div>' +
+      '</div>' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<label for="bcMinVideoMb" class="pref-title" style="display:block">视频最小保留体积</label>' +
+          '<div class="pref-desc">小于该体积的视频（如宣传片、广告小视频）自动设为不下载；设为 0 表示不限制体积。若整个种子没有任何文件符合条件，会自动兜底保留体积最大的文件。</div>' +
+        '</div>' +
+        '<div class="pref-ctrl">' +
+          '<input type="number" id="bcMinVideoMb" class="pref-num" inputmode="numeric" min="0" max="102400" step="10" data-bc="minVideoMb" value="' + esc(bc.minVideoMb) + '">' +
+          '<span class="pref-unit">MB</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<div class="pref-title">保留外挂字幕文件</div>' +
+          '<div class="pref-desc">自动保留 .srt / .ass / .ssa / .vtt / .sub / .idx / .sup 字幕文件（不受最小体积限制）。</div>' +
+        '</div>' +
+        '<span class="switch"><input type="checkbox" id="bcKeepSub" data-bc="keepSubtitles"' + (bc.keepSubtitles ? ' checked' : '') + '>' +
+        '<span class="track"></span><span class="knob"></span></span>' +
+      '</div>' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<fieldset class="bc-fieldset">' +
+            '<legend>自动过滤以下类型文件（设为不下载）</legend>' +
+            catChecks +
+          '</fieldset>' +
+        '</div>' +
+      '</div>' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<label for="bcExcludeExts" class="pref-title" style="display:block">自定义排除后缀</label>' +
+          '<div class="pref-desc">额外屏蔽指定后缀（逗号或空格分隔，不用写点号，例如：nfo, mht, pdf）。对视频和字幕同样生效。</div>' +
+        '</div>' +
+        '<div class="pref-ctrl" style="min-width:240px">' +
+          '<input type="text" id="bcExcludeExts" class="bc-text wide" data-bc="excludeExts" value="' + esc(bc.excludeExts.join(', ')) + '" placeholder="如 nfo, mht, pdf" autocorrect="off" autocapitalize="none" spellcheck="false">' +
+        '</div>' +
+      '</div>' +
+      '<div class="pref-row">' +
+        '<div class="pref-info">' +
+          '<label for="bcMetaTimeout" class="pref-title" style="display:block">元数据等待超时</label>' +
+          '<div class="pref-desc">磁力链接发送到 BitComet 后，轮询等待文件列表以自动过滤垃圾文件的最长时间（5–7200 秒，默认 300 秒）。</div>' +
+        '</div>' +
+        '<div class="pref-ctrl">' +
+          '<input type="number" id="bcMetaTimeout" class="pref-num" inputmode="numeric" min="5" max="7200" step="15" data-bc="metadataTimeoutSec" value="' + esc(bc.metadataTimeoutSec) + '">' +
+          '<span class="pref-unit">秒</span>' +
+        '</div>' +
+      '</div>' +
+    '</div>'
+  }
+
   function renderPrefs() {
     var el = $('prefCard')
     if (!el || !state.cfg) return
@@ -4432,6 +4987,12 @@
     var code = t.getAttribute('data-code')
 
     if (act === 'send') doSend(code, srcId, parseInt(t.getAttribute('data-idx'), 10), t)
+    else if (act === 'send-bc') doSendBitComet(code, srcId, parseInt(t.getAttribute('data-idx'), 10), t)
+    else if (act === 'bc-test') {
+      var portEl = $('bcPort')
+      var pv = portEl ? parseInt(portEl.value, 10) : null
+      testBitCometConn(pv > 0 && pv <= 65535 ? pv : null, false)
+    }
     else if (act === 'open-web') doOpenWeb(code, srcId, parseInt(t.getAttribute('data-idx'), 10))
     else if (act === 'copy') doCopy(code, srcId, parseInt(t.getAttribute('data-idx'), 10))
     else if (act === 'set-mode') setSearchMode(t.getAttribute('data-mode'))
@@ -4505,6 +5066,8 @@
       if (t.parentNode.getAttribute('data-no-collapse') !== '1') toggleGroup(t.parentNode.getAttribute('data-code'), t.parentNode.getAttribute('data-src'))
     } else if (act === 'load-more') {
       loadMore(code, srcId)
+    } else if (act === 'retry-source') {
+      retrySource(code, srcId)
     } else if (act === 'toggle-source') {
       var s = sourceById(srcId)
       if (s) setSourceEnabled(srcId, !s.enabled)
@@ -4578,11 +5141,65 @@
     })
   })
 
+  $('bcCard').addEventListener('change', function (e) {
+    if (!state.cfg) return
+    var next = bcConfig()
+    var key = e.target.getAttribute('data-bc')
+    var cat = e.target.getAttribute('data-bc-cat')
+    if (cat) {
+      var idx = next.excludeCategories.indexOf(cat)
+      if (e.target.checked && idx < 0) next.excludeCategories.push(cat)
+      else if (!e.target.checked && idx >= 0) next.excludeCategories.splice(idx, 1)
+      saveBitCometConfig(next, '已更新过滤类型设置')
+      return
+    }
+    if (!key) return
+    if (key === 'enabled' || key === 'keepSubtitles') {
+      next[key] = !!e.target.checked
+      saveBitCometConfig(next, key === 'enabled' ? (next.enabled ? '已启用 BitComet 下载按钮' : '已隐藏 BitComet 下载按钮') : '已保存字幕保留设置')
+    } else if (key === 'port') {
+      var p = parseInt(e.target.value, 10)
+      if (isNaN(p) || p < 1 || p > 65535) p = 21151
+      e.target.value = String(p)
+      next.port = p
+      state.bcInfo = null
+      saveBitCometConfig(next, '已保存 BitComet 端口 ' + p)
+    } else if (key === 'folderMode') {
+      if (!e.target.checked) return
+      next.folderMode = e.target.value
+      saveBitCometConfig(next, '已更新保存路径策略')
+    } else if (key === 'javTag' || key === 'fc2Tag' || key === 'customDir') {
+      next[key] = String(e.target.value || '').trim()
+      saveBitCometConfig(next, '已保存目录设置')
+    } else if (key === 'minVideoMb') {
+      var mb = parseInt(e.target.value, 10)
+      if (isNaN(mb) || mb < 0) mb = 0
+      if (mb > 102400) mb = 102400
+      e.target.value = String(mb)
+      next.minVideoMb = mb
+      saveBitCometConfig(next, mb > 0 ? ('已设为仅保留 ≥ ' + mb + ' MB 的视频') : '已设为不限制视频体积')
+    } else if (key === 'excludeExts') {
+      next.excludeExts = String(e.target.value || '')
+        .split(/[\s,，;；]+/)
+        .map(function (x) { return x.replace(/^\.+/, '').toLowerCase() })
+        .filter(Boolean)
+      saveBitCometConfig(next, '已保存自定义排除后缀')
+    } else if (key === 'metadataTimeoutSec') {
+      var sec = parseInt(e.target.value, 10)
+      if (isNaN(sec) || sec < 5) sec = 5
+      if (sec > 7200) sec = 7200
+      e.target.value = String(sec)
+      next.metadataTimeoutSec = sec
+      saveBitCometConfig(next, '已设为元数据最长等待 ' + sec + ' 秒')
+    }
+  })
+
   $('batchBar').addEventListener('click', function (e) {
     var t = e.target.closest('[data-act]')
     if (!t) return
     var act = t.getAttribute('data-act')
     if (act === 'batch-send') doBatchSend()
+    else if (act === 'batch-send-bc') doBatchSendBc()
     else if (act === 'batch-copy') doBatchCopy()
     else if (act === 'batch-clear') clearSelection()
   })

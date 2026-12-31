@@ -51,6 +51,8 @@ fn log_path() -> PathBuf {
 pub struct RenameConfig {
     /// "auto" | "jav" | "fc2"
     pub mode: String,
+    /// "javdb_first" | "javbus_first" | "javdb_only" | "javbus_only"
+    pub lookup_source: String,
     pub recursive: bool,
     pub rename_dirs: bool,
     pub strip_markers: bool,
@@ -64,6 +66,7 @@ impl Default for RenameConfig {
     fn default() -> Self {
         Self {
             mode: "auto".to_string(),
+            lookup_source: lookup::DEFAULT_LOOKUP_SOURCE.to_string(),
             recursive: true,
             rename_dirs: true,
             strip_markers: true,
@@ -79,6 +82,7 @@ impl RenameConfig {
         if !matches!(self.mode.as_str(), "jav" | "fc2") {
             self.mode = "auto".to_string();
         }
+        self.lookup_source = lookup::normalize_lookup_source(&self.lookup_source).to_string();
         self.last_dir = self.last_dir.trim().to_string();
         self
     }
@@ -128,6 +132,8 @@ pub struct RenameItem {
     pub ext: String,
     /// 如 "FC2-3964877" / "ABF-017"
     pub code: String,
+    /// FC2 保留的后缀（如 "-极品" / "-1"）；查到演员后拼在演员名之后
+    pub suffix: String,
     /// 目录深度，执行时深层优先
     pub depth: usize,
     pub size: u64,
@@ -185,6 +191,7 @@ impl RenameItem {
             new_name,
             ext: ext.to_string(),
             code,
+            suffix: String::new(),
             depth: path.components().count(),
             size: 0,
             status: status.to_string(),
@@ -588,6 +595,10 @@ impl<'a> Scanner<'a> {
         let code = fc2::code_of(&target, e.is_dir)
             .or_else(|| fc2::code_of(&e.name, e.is_dir))
             .unwrap_or_default();
+        let suffix = fc2::suffix_of(&target, e.is_dir);
+        let existing_actors = fc2::named_actors_in_suffix(&suffix);
+        let has_actor = !existing_actors.is_empty();
+        let needs_actor = !code.is_empty() && !has_actor;
         let (_, ext) = fc2::split_ext(&e.name);
         let mut item = RenameItem::new(
             "fc2",
@@ -600,9 +611,11 @@ impl<'a> Scanner<'a> {
             code,
             status,
             String::new(),
-            false,
+            needs_actor,
             "",
         );
+        item.suffix = if has_actor { String::new() } else { suffix };
+        item.cn_actors = existing_actors;
         if !e.is_dir {
             item.size = file_size(&path);
         }
@@ -1034,9 +1047,10 @@ pub struct ResolvedCode {
 
 /// 冲突不自动裁决：任一演员命中冲突清单 → 整条 conflict；
 /// 没有冲突但有未收录的 → 暂填日文原名，标 warning 待确认；全部有译名才 ready。
-/// 无署名演员（素人）按 define-jav 铁律用 `番号-素人`
+/// 无署名演员时：传统 JAV 按 define-jav 铁律用 `番号-素人`；FC2 保持原番号不加 `-素人`
 pub fn resolve_code(input: &ResolveInput, db: &ActorDb) -> ResolvedCode {
     let code = input.code.trim().to_ascii_uppercase();
+    let is_fc2 = crate::parse::extract_fc2_digits(&code).is_some();
     let mut names: Vec<String> = Vec::new();
     let mut cn = Vec::new();
     let mut unknown = Vec::new();
@@ -1062,15 +1076,26 @@ pub fn resolve_code(input: &ResolveInput, db: &ActorDb) -> ResolvedCode {
             names.push(ja.to_string());
         }
     }
-    let (status, reason, checked) = if actors.is_empty() {
-        names = vec!["素人".to_string()];
-        (
-            "ready",
-            "JavBus 无署名演员，按「素人」命名".to_string(),
-            true,
-        )
+    let (core, status, reason, checked) = if actors.is_empty() {
+        if is_fc2 {
+            (
+                code.clone(),
+                "ready",
+                "JavDB 未标注演员，保持原番号命名".to_string(),
+                true,
+            )
+        } else {
+            names = vec!["素人".to_string()];
+            (
+                format!("{}-{}", code, names.join("-")),
+                "ready",
+                "站点无署名演员，按「素人」命名".to_string(),
+                true,
+            )
+        }
     } else if !conflicts.is_empty() {
         (
+            format!("{}-{}", code, names.join("-")),
             "conflict",
             format!(
                 "译名冲突：{}。请从候选里选定或输入译名",
@@ -1084,6 +1109,7 @@ pub fn resolve_code(input: &ResolveInput, db: &ActorDb) -> ResolvedCode {
         )
     } else if !unknown.is_empty() {
         (
+            format!("{}-{}", code, names.join("-")),
             "warning",
             format!(
                 "译名库未收录：{}。暂填日文原名，确认中文名后可存入译名库",
@@ -1092,10 +1118,15 @@ pub fn resolve_code(input: &ResolveInput, db: &ActorDb) -> ResolvedCode {
             false,
         )
     } else {
-        ("ready", format!("已补全演员：{}", cn.join("-")), true)
+        (
+            format!("{}-{}", code, names.join("-")),
+            "ready",
+            format!("已补全演员：{}", cn.join("-")),
+            true,
+        )
     };
     ResolvedCode {
-        core: format!("{}-{}", code, names.join("-")),
+        core,
         code,
         release_date: input.release_date.trim().to_string(),
         ja_actors: input.ja_actors.clone(),
@@ -1635,14 +1666,16 @@ pub fn rename_cancel(state: State<'_, RenameState>) -> bool {
     }
 }
 
-/// 批量查 JavBus 演员与发行日期（支持取消与进度事件）
+/// 批量查演员与发行日期（支持 JavDB / JavBus 切换及兜底、取消与进度事件）
 #[tauri::command]
 pub async fn rename_lookup_actors(
     app: AppHandle,
     codes: Vec<String>,
+    lookup_source: Option<String>,
 ) -> Result<lookup::LookupResult, String> {
     let (flag, _guard) = begin_job(&app)?;
-    Ok(lookup::run(&app, flag, codes).await)
+    let src = lookup_source.unwrap_or_else(|| load_config().lookup_source);
+    Ok(lookup::run(&app, flag, codes, &src).await)
 }
 
 /// 把查到的演员按本地译名库解析成目标名。查演员之后、以及译名库变动之后都会调它
@@ -2419,15 +2452,30 @@ mod tests {
     #[test]
     fn config_normalizes_and_roundtrips() {
         assert_eq!(RenameConfig::default().mode, "auto");
-        let bad = RenameConfig { mode: "weird".into(), last_dir: "  D:\\x  ".into(), ..Default::default() };
+        assert_eq!(RenameConfig::default().lookup_source, "javdb_first");
+        let bad = RenameConfig {
+            mode: "weird".into(),
+            lookup_source: "invalid_source".into(),
+            last_dir: "  D:\\x  ".into(),
+            ..Default::default()
+        };
         let norm = bad.normalized();
         assert_eq!(norm.mode, "auto");
+        assert_eq!(norm.lookup_source, "javdb_first");
         assert_eq!(norm.last_dir, "D:\\x");
-        let json = serde_json::to_string(&norm).unwrap();
+        let valid = RenameConfig {
+            lookup_source: "javbus_first".into(),
+            ..Default::default()
+        }
+        .normalized();
+        assert_eq!(valid.lookup_source, "javbus_first");
+        let json = serde_json::to_string(&valid).unwrap();
         assert!(json.contains("\"stripMarkers\":true"));
+        assert!(json.contains("\"lookupSource\":\"javbus_first\""));
         // 缺字段的旧配置按默认值补齐
         let partial: RenameConfig = serde_json::from_str(r#"{"mode":"fc2"}"#).unwrap();
         assert_eq!(partial.mode, "fc2");
+        assert_eq!(partial.lookup_source, "javdb_first");
         assert!(partial.recursive && partial.write_log && !partial.all_files);
     }
 
@@ -2594,6 +2642,212 @@ mod tests {
         assert_eq!(exec_res.success, 2);
         assert_eq!(exec_res.residue_total, 0);
         assert!(root.join("FC2-2681255").join("FC2-2681255.mp4").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scan_strips_ltx_98t_and_watermark_markers_for_loose_jav_files() {
+        let root = tmp("jav_ltx_wm");
+        put(&root, "SONE-492-LTX-98T.mp4", "a");
+        put(&root, "SSIS-469_60fps-LTX_无水印.mp4", "b");
+
+        let res = scan(&[root.to_string_lossy().into_owned()], &RenameConfig::default());
+        assert!(res.ok, "{}", res.error);
+
+        for (old, new, code) in [
+            ("SONE-492-LTX-98T.mp4", "SONE-492.mp4", "SONE-492"),
+            ("SSIS-469_60fps-LTX_无水印.mp4", "SSIS-469.mp4", "SSIS-469"),
+        ] {
+            let it = item(&res.items, old);
+            assert_eq!(it.code, code, "{}", old);
+            assert_eq!(it.new_name, new, "{}", old);
+            assert!(it.needs_actor, "{}", old);
+            assert!(it.cn_actors.is_empty(), "{}", old);
+            assert_eq!(it.status, "ready", "{}", old);
+            assert!(it.checked, "{}", old);
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scan_shows_hyphenated_nyap2p_files_and_strips_v_marker() {
+        let root = tmp("jav_nyap2p_hyphen");
+        let f1 = put(&root, "START-560v-uncensored-nyap2p.com.mp4", "a");
+        let f2 = put(&root, "TEK-099-uncensored-nyap2p.com.mp4", "b");
+
+        let res = scan(
+            &[
+                f1.to_string_lossy().into_owned(),
+                f2.to_string_lossy().into_owned(),
+            ],
+            &RenameConfig::default(),
+        );
+        assert!(res.ok, "{}", res.error);
+        assert_eq!(res.items.len(), 2);
+
+        for (old, new, code) in [
+            ("START-560v-uncensored-nyap2p.com.mp4", "START-560.mp4", "START-560"),
+            ("TEK-099-uncensored-nyap2p.com.mp4", "TEK-099.mp4", "TEK-099"),
+        ] {
+            let it = item(&res.items, old);
+            assert_eq!(it.code, code, "{}", old);
+            assert_eq!(it.new_name, new, "{}", old);
+            assert!(it.needs_actor, "{}", old);
+            assert_eq!(it.status, "ready", "{}", old);
+            assert!(it.checked, "{}", old);
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scan_normalizes_dmm_zero_padded_codes_and_4k60fps_suffix() {
+        let root = tmp("jav_dmm_4k60fps");
+        let f1 = put(&root, "mida00459_4K60fps.mp4", "a");
+        let f2 = put(&root, "mimk00267_4K60fps.mp4", "b");
+
+        let res = scan(
+            &[
+                f1.to_string_lossy().into_owned(),
+                f2.to_string_lossy().into_owned(),
+            ],
+            &RenameConfig::default(),
+        );
+        assert!(res.ok, "{}", res.error);
+        assert_eq!(res.items.len(), 2);
+
+        for (old, new, code) in [
+            ("mida00459_4K60fps.mp4", "MIDA-459.mp4", "MIDA-459"),
+            ("mimk00267_4K60fps.mp4", "MIMK-267.mp4", "MIMK-267"),
+        ] {
+            let it = item(&res.items, old);
+            assert_eq!(it.code, code, "{}", old);
+            assert_eq!(it.new_name, new, "{}", old);
+            assert!(it.needs_actor, "{}", old);
+            assert_eq!(it.status, "ready", "{}", old);
+            assert!(it.checked, "{}", old);
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fc2_scan_sets_needs_actor_and_suffix() {
+        let root = tmp("fc2_needs_actor");
+        put(&root, "FC2-PPV-3174072.mp4", "a");
+        put(&root, "FC2-3964877-极品.mp4", "b");
+        put(&root, "FC2-2681255-1.mp4", "c");
+        put(&root, "FC2-3174072-らんちゃん.mp4", "d");
+        put(&root, "FC2-3174072-兰酱-极品.mp4", "e");
+
+        let res = scan(&[root.to_string_lossy().into_owned()], &RenameConfig::default());
+        assert!(res.ok, "{}", res.error);
+
+        let a = item(&res.items, "FC2-PPV-3174072.mp4");
+        assert!(a.needs_actor);
+        assert_eq!(a.suffix, "");
+        assert_eq!(a.status, "ready");
+
+        let b = item(&res.items, "FC2-3964877-极品.mp4");
+        assert!(b.needs_actor);
+        assert_eq!(b.suffix, "-极品");
+        assert_eq!(b.status, "ok");
+
+        let c = item(&res.items, "FC2-2681255-1.mp4");
+        assert!(c.needs_actor);
+        assert_eq!(c.suffix, "-1");
+        assert_eq!(c.status, "ok");
+
+        let d = item(&res.items, "FC2-3174072-らんちゃん.mp4");
+        assert!(!d.needs_actor);
+        assert_eq!(d.suffix, "");
+        assert_eq!(d.cn_actors, vec!["らんちゃん"]);
+
+        let e = item(&res.items, "FC2-3174072-兰酱-极品.mp4");
+        assert!(!e.needs_actor);
+        assert_eq!(e.suffix, "");
+        assert_eq!(e.cn_actors, vec!["兰酱"]);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolve_code_handles_fc2_without_actor_and_with_actor() {
+        let mut db = ActorDb::default();
+
+        // FC2 无演员：保持原番号，不追加 -素人
+        let empty = resolve_code(
+            &ResolveInput {
+                code: "FC2-3174072".to_string(),
+                release_date: "2023-01-26".to_string(),
+                ja_actors: vec![],
+            },
+            &db,
+        );
+        assert_eq!(empty.core, "FC2-3174072");
+        assert_eq!(empty.status, "ready");
+        assert!(empty.checked);
+        assert!(empty.reason.contains("JavDB 未标注演员"), "{}", empty.reason);
+
+        // FC2 未收录演员：warning，暂填日文原名
+        let unmapped = resolve_code(
+            &ResolveInput {
+                code: "FC2-3174072".to_string(),
+                release_date: "2023-01-26".to_string(),
+                ja_actors: vec!["らんちゃん".to_string()],
+            },
+            &db,
+        );
+        assert_eq!(unmapped.core, "FC2-3174072-らんちゃん");
+        assert_eq!(unmapped.status, "warning");
+        assert!(!unmapped.checked);
+        assert_eq!(unmapped.unknown_actors, vec!["らんちゃん"]);
+
+        // 收录后：ready，使用中文译名
+        db.map.insert("らんちゃん".to_string(), "兰酱".to_string());
+        let mapped = resolve_code(
+            &ResolveInput {
+                code: "FC2-3174072".to_string(),
+                release_date: "2023-01-26".to_string(),
+                ja_actors: vec!["らんちゃん".to_string()],
+            },
+            &db,
+        );
+        assert_eq!(mapped.core, "FC2-3174072-兰酱");
+        assert_eq!(mapped.status, "ready");
+        assert!(mapped.checked);
+        assert_eq!(mapped.cn_actors, vec!["兰酱"]);
+    }
+
+    #[test]
+    fn scan_strips_dot_separated_restored_and_marker_suffixes() {
+        let root = tmp("jav_dot_markers");
+        let files = [
+            "avfan08.com@FNS-257.restored.mp4",
+            "avfan07.com@NPJS-268_restored.mp4",
+            "avfan08.com@SSIS-123.cc.mp4",
+            "avfan08.com@MIDA-459.4K60fps.mp4",
+        ];
+        let paths: Vec<String> = files
+            .iter()
+            .map(|name| put(&root, name, "v").to_string_lossy().into_owned())
+            .collect();
+
+        let res = scan(&paths, &RenameConfig::default());
+        assert!(res.ok, "{}", res.error);
+        assert_eq!(res.items.len(), 4);
+
+        for (old, new, code) in [
+            ("avfan08.com@FNS-257.restored.mp4", "FNS-257.mp4", "FNS-257"),
+            ("avfan07.com@NPJS-268_restored.mp4", "NPJS-268.mp4", "NPJS-268"),
+            ("avfan08.com@SSIS-123.cc.mp4", "SSIS-123.mp4", "SSIS-123"),
+            ("avfan08.com@MIDA-459.4K60fps.mp4", "MIDA-459.mp4", "MIDA-459"),
+        ] {
+            let it = item(&res.items, old);
+            assert_eq!(it.code, code, "{}", old);
+            assert_eq!(it.new_name, new, "{}", old);
+            assert!(it.needs_actor, "{}", old);
+            assert_eq!(it.status, "ready", "{}", old);
+            assert!(it.checked, "{}", old);
+        }
         let _ = fs::remove_dir_all(&root);
     }
 }

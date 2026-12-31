@@ -351,7 +351,8 @@ pub async fn es_status(resource_dir: Option<&Path>) -> EsStatus {
             }
         }
     };
-    match run_es(&exe, &["-get-result-count", "ext:mp4"], 8000).await {
+    let ext_query = format!("ext:{}", VIDEO_EXTS.join(";"));
+    match run_es(&exe, &["-get-result-count", &ext_query], 8000).await {
         Ok(b) => EsStatus {
             present: true,
             running: true,

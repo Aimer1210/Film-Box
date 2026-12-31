@@ -974,14 +974,26 @@
     var dot = fileName.lastIndexOf('.')
     var stem = dot > 0 ? fileName.slice(0, dot) : fileName
     var ext = dot > 0 ? fileName.slice(dot) : ''
-    if (/(?:[-_](?:无码|有码|uncensored|uc))$/i.test(stem)) return fileName
-    return stem + '-' + tag + ext
+    var dedupMatch = /^(.*?)(\s+\(\d+\))$/.exec(stem)
+    var coreStem = dedupMatch ? dedupMatch[1] : stem
+    var dedupSuffix = dedupMatch ? dedupMatch[2] : ''
+    if (/(?:[-_](?:无码|有码|uncensored|uc))$/i.test(coreStem)) return fileName
+    return coreStem + '-' + tag + dedupSuffix + ext
+  }
+
+  function targetBaseName(it) {
+    if (it && it.targetPath) {
+      var parts = String(it.targetPath).split(/[\\/]+/)
+      var last = parts[parts.length - 1]
+      if (last) return last
+    }
+    return it ? it.file : ''
   }
 
   function effectiveFileName(it) {
     var m = state.mosaicMap[it.srcPath]
     var label = m && m.ok ? m.label : ''
-    return applyMosaicTagLocal(it.file, label, state.tagMode)
+    return applyMosaicTagLocal(targetBaseName(it), label, state.tagMode)
   }
 
   function saveConfig() {
@@ -1219,7 +1231,8 @@
         }
         if (it.action === 'move' && it.isNewDir) html += '<span class="badge new">新建</span>'
         var effName = effectiveFileName(it)
-        var renamedSuffix = effName !== it.file ? effName : ''
+        var baseName = targetBaseName(it)
+        var renamedSuffix = effName !== baseName ? effName : ''
         var to = it.action === 'skip' ? (it.reason || '跳过') : ('→ ' + it.targetDir + '\\' + renamedSuffix)
         html += '<span class="to" title="' + esc(to) + '">' + esc(to) + '</span>'
         html += '</div>'
@@ -1460,12 +1473,28 @@
       if (!window.confirm('将移动所选的 ' + actualMovable + ' 个文件' + skipHint + '到：\n' + plan.targetRoot + '\n\n确定执行吗？')) return
     }
 
+    var seenExecTargets = {}
     var execItems = selectedItems.map(function (it) {
+      var baseName = targetBaseName(it)
       var effName = effectiveFileName(it)
       var targetPath = it.targetPath
-      if (effName !== it.file) {
-        targetPath = it.targetPath.slice(0, it.targetPath.length - it.file.length) + effName
+      if (effName !== baseName) {
+        var sep = Math.max(it.targetPath.lastIndexOf('\\'), it.targetPath.lastIndexOf('/'))
+        targetPath = (sep >= 0 ? it.targetPath.slice(0, sep + 1) : '') + effName
       }
+      var lowKey = targetPath.toLowerCase()
+      if (seenExecTargets[lowKey]) {
+        var sep2 = Math.max(targetPath.lastIndexOf('\\'), targetPath.lastIndexOf('/'))
+        var dirPart = sep2 >= 0 ? targetPath.slice(0, sep2 + 1) : ''
+        var fPart = sep2 >= 0 ? targetPath.slice(sep2 + 1) : targetPath
+        var dot2 = fPart.lastIndexOf('.')
+        var stem2 = dot2 > 0 ? fPart.slice(0, dot2) : fPart
+        var ext2 = dot2 > 0 ? fPart.slice(dot2) : ''
+        var n = 1
+        while (seenExecTargets[(dirPart + stem2 + ' (' + n + ')' + ext2).toLowerCase()]) n++
+        targetPath = dirPart + stem2 + ' (' + n + ')' + ext2
+      }
+      seenExecTargets[targetPath.toLowerCase()] = true
       return { file: it.file, srcPath: it.srcPath, targetPath: targetPath, action: 'move' }
     })
 

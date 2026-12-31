@@ -930,7 +930,7 @@
       </button>
       <div class="sidebar-foot">
         <span id="shellVerFoot">FilmBox v2.1.0</span>
-        <span id="toolCountFoot">2 个工具</span>
+        <span id="toolCountFoot">4 个工具</span>
       </div>
     </div>
   </aside>
@@ -1245,6 +1245,7 @@
       frame = document.createElement('iframe')
       frame.className = 'tool-frame'
       frame.src = t.entry
+      frame.title = t.name
       frame.setAttribute('data-tool', id)
       frame.addEventListener('load', function () {
         try { frame.contentWindow.postMessage({ type: 'devbox-theme', theme: state.theme }, window.location.origin) } catch (_) {}
@@ -1339,6 +1340,15 @@
     }
     if (invoke) {
       invoke('get_app_version_cmd').then(setVersionText).catch(function () {})
+    }
+    var shellListen = (tauri.event && tauri.event.listen) ? tauri.event.listen : null
+    if (shellListen) {
+      shellListen('config-updated', function (ev) {
+        var cfg = ev && ev.payload
+        if (cfg && typeof cfg.closeToTray === 'boolean') {
+          setCloseMode(cfg.closeToTray)
+        }
+      }).catch(function () {})
     }
     for (var i = 0; i < radios.length; i++) {
       radios[i].addEventListener('change', async function () {
@@ -1515,6 +1525,7 @@
         var paths = p.paths || []
         if (!paths.length) return
         var targetTool = state.activeId === 'video-concat' ? 'video-concat' : 'video-classify'
+        if (state.activeId === 'video-compress') targetTool = 'video-compress'
         if (state.activeId === 'video-rename') targetTool = 'video-rename'
         openTool(targetTool, function (frame) {
           setTimeout(function () {
@@ -1544,6 +1555,9 @@
       }).catch(function () {})
     }
     relay('video-concat', 'concat-progress')
+    relay('video-compress', 'compress-progress')
+    relay('video-compress', 'compress-item')
+    relay('video-compress', 'compress-done')
     relay('video-classify', 'move-progress')
     relay('video-classify', 'mosaic-progress')
     relay('video-classify', 'mosaic-item')
@@ -1556,7 +1570,25 @@
     relay('video-download', 'cookie-captured')
     relay('video-download', 'auth-window-closed')
     relay('video-download', 'update-progress')
+    relay('video-download', 'bitcomet-job')
+    relay('video-download', 'config-updated')
   })()
+
+  // 跨工具一键联动（如：视频命名 → 视频分类）
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== window.location.origin) return
+    var d = ev.data || {}
+    if (d.type === 'devbox-handoff' && typeof d.targetTool === 'string' && Array.isArray(d.paths) && d.paths.length) {
+      if (!getTool(d.targetTool)) return
+      var paths = d.paths.filter(function (p) { return typeof p === 'string' && p.trim() })
+      if (!paths.length) return
+      openTool(d.targetTool, function (frame) {
+        setTimeout(function () {
+          try { frame.contentWindow.postMessage({ type: 'devbox-drop', paths: paths }, window.location.origin) } catch (_) {}
+        }, 120)
+      })
+    }
+  })
 
   // ---------------- 初始化 ----------------
   loadShellState()

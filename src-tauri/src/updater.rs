@@ -642,7 +642,8 @@ pub async fn download_and_replace_exe(
     // 顺手同步更新 bin/es.exe（如有，失败不阻断主程序升级）
     let extracted_es = extract_dir.join("bin").join("es.exe");
     let target_bin = cur_dir.join("bin");
-    if extracted_es.is_file() && target_bin.is_dir() {
+    if extracted_es.is_file() {
+        let _ = fs::create_dir_all(&target_bin);
         let _ = fs::copy(&extracted_es, target_bin.join("es.exe"));
     }
 

@@ -1,4 +1,6 @@
+mod bitcomet;
 mod classify;
+mod compress;
 mod concat;
 mod config;
 mod cookie;
@@ -14,6 +16,10 @@ mod subprocess;
 mod system;
 mod updater;
 
+use bitcomet::{
+    BitCometBatchItem, BitCometBatchResult, BitCometManager, BitCometSendResult,
+    BitCometTestResult,
+};
 use config::{
     clear_marks, clear_recent, data_dir, get_secret, load_config, load_marks, save_config,
     save_marks, secrets_file, set_secret, AppConfig, MarkEntry, MarkUpdate,
@@ -165,13 +171,16 @@ fn get_config() -> AppConfig {
 }
 
 #[tauri::command]
-fn save_config_cmd(cfg: AppConfig) -> SaveConfigResp {
+fn save_config_cmd(app: AppHandle, cfg: AppConfig) -> SaveConfigResp {
     match save_config(cfg) {
-        Ok(norm) => SaveConfigResp {
-            ok: true,
-            config: Some(norm),
-            reason: String::new(),
-        },
+        Ok(norm) => {
+            let _ = app.emit("config-updated", &norm);
+            SaveConfigResp {
+                ok: true,
+                config: Some(norm),
+                reason: String::new(),
+            }
+        }
         Err(reason) => SaveConfigResp {
             ok: false,
             config: None,
@@ -181,12 +190,15 @@ fn save_config_cmd(cfg: AppConfig) -> SaveConfigResp {
 }
 
 #[tauri::command]
-fn clear_recent_cmd() -> OpResult {
+fn clear_recent_cmd(app: AppHandle) -> OpResult {
     match clear_recent() {
-        Ok(()) => OpResult {
-            ok: true,
-            reason: String::new(),
-        },
+        Ok(norm) => {
+            let _ = app.emit("config-updated", &norm);
+            OpResult {
+                ok: true,
+                reason: String::new(),
+            }
+        }
         Err(reason) => OpResult { ok: false, reason },
     }
 }
@@ -274,6 +286,19 @@ async fn load_more_cmd(
 }
 
 #[tauri::command]
+async fn retry_source_cmd(
+    app: AppHandle,
+    mgr: State<'_, SearchManager>,
+    search_id: String,
+    code: String,
+    source_id: String,
+    mode: Option<String>,
+) -> Result<bool, String> {
+    let m = mode.as_deref().unwrap_or("jav");
+    Ok(mgr.retry_source(app, search_id, code, source_id, m).await)
+}
+
+#[tauri::command]
 async fn test_source_cmd(source_id: String) -> Result<SourceTestResult, String> {
     Ok(test_source(&source_id).await)
 }
@@ -293,6 +318,77 @@ async fn send_to_handler_cmd(link: String, name: String) -> Result<SendResult, S
 #[tauri::command]
 async fn send_batch_to_handler_cmd(items: Vec<BatchSendItem>) -> Result<BatchSendResult, String> {
     Ok(send_batch_to_handler(items).await)
+}
+
+#[tauri::command]
+async fn bitcomet_test_cmd(
+    mgr: State<'_, std::sync::Arc<BitCometManager>>,
+    port: Option<u16>,
+) -> Result<BitCometTestResult, String> {
+    Ok(mgr.test_connection(port).await)
+}
+
+#[tauri::command]
+async fn send_to_bitcomet_cmd(
+    app: AppHandle,
+    mgr: State<'_, std::sync::Arc<BitCometManager>>,
+    link: String,
+    name: String,
+    code: String,
+    mode: Option<String>,
+) -> Result<BitCometSendResult, String> {
+    let m = mode.unwrap_or_else(|| "jav".to_string());
+    Ok(mgr.queue_magnet(app, link, name, code, m).await)
+}
+
+#[tauri::command]
+async fn send_batch_to_bitcomet_cmd(
+    app: AppHandle,
+    mgr: State<'_, std::sync::Arc<BitCometManager>>,
+    items: Vec<BitCometBatchItem>,
+    mode: Option<String>,
+) -> Result<BitCometBatchResult, String> {
+    let m = mode.unwrap_or_else(|| "jav".to_string());
+    let mut queued = 0usize;
+    let mut skipped_ed2k = 0usize;
+    let mut failed = 0usize;
+    let mut jobs = Vec::new();
+    let mut last_err = String::new();
+    for it in items {
+        let low = it.link.trim().to_ascii_lowercase();
+        if low.starts_with("ed2k://") {
+            skipped_ed2k += 1;
+            continue;
+        }
+        let res = mgr
+            .queue_magnet(app.clone(), it.link, it.name, it.code, m.clone())
+            .await;
+        if res.ok {
+            queued += 1;
+        } else {
+            failed += 1;
+            if last_err.is_empty() {
+                last_err = res.reason.clone();
+            }
+        }
+        jobs.push(res);
+    }
+    let ok = queued > 0 || (failed == 0 && skipped_ed2k > 0);
+    let reason = if ok {
+        String::new()
+    } else if !last_err.is_empty() {
+        last_err
+    } else {
+        "没有可发送给 BitComet 的磁力链接".to_string()
+    };
+    Ok(BitCometBatchResult {
+        ok,
+        queued,
+        skipped_ed2k,
+        failed,
+        jobs,
+        reason,
+    })
 }
 
 #[tauri::command]
@@ -371,6 +467,7 @@ fn set_hotkey_cmd(
         cfg.hotkey = st.hotkey.clone();
         match save_config(cfg) {
             Ok(norm) => {
+                let _ = app.emit("config-updated", &norm);
                 if let Some(tray) = app.tray_by_id(TRAY_ID) {
                     let _ = tray.set_tooltip(Some(tray_tooltip(&norm.hotkey)));
                 }
@@ -417,6 +514,7 @@ fn read_clipboard_cmd() -> String {
 /// 有任务进行中时弹出确认；用户在任一个确认框里选了「否」就放弃退出
 fn exit_blocked_by_running_task(app: &AppHandle) -> bool {
     (concat::is_active(app) && !concat::confirm_exit_while_running())
+        || (compress::is_active(app) && !compress::confirm_exit_while_running())
         || (classify::is_moving(app) && !classify::confirm_exit_while_moving())
 }
 
@@ -426,6 +524,7 @@ fn quit_app_cmd(app: AppHandle) {
         return;
     }
     concat::shutdown_active(&app);
+    compress::shutdown_active(&app);
     classify::shutdown_move(&app);
     app.exit(0);
 }
@@ -512,6 +611,20 @@ fn should_auto_capture(source_id: &str, cookie_str: &str, current_url: &str, pre
     }
 }
 
+fn validate_auth_window_url(url_str: &str) -> Result<url::Url, String> {
+    let u = url::Url::parse(url_str).map_err(|e| format!("来源网址格式无效：{}", e))?;
+    if !matches!(u.scheme(), "https" | "http") {
+        return Err(format!(
+            "出于安全考虑，内置验证窗口仅支持 http/https 网址（当前协议：{}）",
+            u.scheme()
+        ));
+    }
+    if u.host_str().map(|h| h.trim().is_empty()).unwrap_or(true) {
+        return Err("来源网址缺少有效主机名".to_string());
+    }
+    Ok(u)
+}
+
 #[tauri::command]
 async fn open_auth_window_cmd(app: AppHandle, source_id: String) -> Result<OpResult, String> {
     if !matches!(source_id.as_str(), "javbus" | "ltxlib" | "javdb") {
@@ -531,13 +644,10 @@ async fn open_auth_window_cmd(app: AppHandle, source_id: String) -> Result<OpRes
     } else {
         raw_url_str
     };
-    let parsed_url = match url::Url::parse(&url_str) {
+    let parsed_url = match validate_auth_window_url(&url_str) {
         Ok(u) => u,
-        Err(e) => {
-            return Ok(OpResult {
-                ok: false,
-                reason: format!("来源网址格式无效：{}", e),
-            })
+        Err(reason) => {
+            return Ok(OpResult { ok: false, reason });
         }
     };
 
@@ -709,8 +819,21 @@ async fn install_update_cmd(
         });
     }
 
+    if exit_blocked_by_running_task(&app) {
+        upd_state.0.store(false, Ordering::SeqCst);
+        return Ok(OpResult {
+            ok: false,
+            reason: "已取消更新：后台仍有任务运行".to_string(),
+        });
+    }
+
     match download_and_replace_exe(&app, &download_url, digest.as_deref().unwrap_or("")).await {
         Ok(exe_path) => {
+            // 重启前先优雅停止正在进行的拼接 / 压缩 / 移动任务，避免遗留孤儿 ffmpeg 进程
+            concat::shutdown_active(&app);
+            compress::shutdown_active(&app);
+            classify::shutdown_move(&app);
+
             // 释放单实例互斥锁并暂停全局快捷键，确保新进程顺利接管
             if let Ok(mut guard) = guard_state.0.lock() {
                 let _ = guard.take();
@@ -749,8 +872,9 @@ async fn install_update_cmd(
 pub fn run() {
     // 清理上次热更新残留的 `.old` / `.new`
     cleanup_old_exe();
-    // 清理上次异常退出残留的拼接临时目录（须在任何拼接任务开始之前）
+    // 清理上次异常退出残留的拼接 / 压缩临时目录（须在任何任务开始之前）
     concat::cleanup_stale_temp_dirs();
+    compress::cleanup_stale_temp_files();
 
     // 单实例防多开：已有实例在托盘/后台运行时，直接唤醒它并退出当前新进程
     let Some(instance_guard) = single_instance::try_acquire() else {
@@ -759,7 +883,9 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(SearchManager::default())
+        .manage(std::sync::Arc::new(BitCometManager::new()))
         .manage(classify::ClassifyState::default())
+        .manage(compress::CompressState::default())
         .manage(concat::ConcatState::default())
         .manage(rename::RenameState::default())
         .setup(move |app| {
@@ -796,6 +922,7 @@ pub fn run() {
                             return;
                         }
                         concat::shutdown_active(app);
+                        compress::shutdown_active(app);
                         classify::shutdown_move(app);
                         app.exit(0);
                     }
@@ -860,10 +987,14 @@ pub fn run() {
             start_search_cmd,
             cancel_search_cmd,
             load_more_cmd,
+            retry_source_cmd,
             test_source_cmd,
             find_existing_cmd,
             send_to_handler_cmd,
             send_batch_to_handler_cmd,
+            bitcomet_test_cmd,
+            send_to_bitcomet_cmd,
+            send_batch_to_bitcomet_cmd,
             get_marks_cmd,
             save_marks_cmd,
             clear_marks_cmd,
@@ -911,6 +1042,21 @@ pub fn run() {
             concat::vc_concat_clear_history,
             concat::vc_concat_reveal_file,
             concat::vc_concat_play_file,
+            compress::vc_compress_get_config,
+            compress::vc_compress_set_config,
+            compress::vc_compress_get_presets,
+            compress::vc_compress_save_preset,
+            compress::vc_compress_delete_preset,
+            compress::vc_compress_status,
+            compress::vc_compress_pick_ffmpeg,
+            compress::vc_compress_scan_paths,
+            compress::vc_compress_preview_paths,
+            compress::vc_compress_start,
+            compress::vc_compress_cancel_item,
+            compress::vc_compress_cancel_all,
+            compress::vc_compress_get_history,
+            compress::vc_compress_delete_history,
+            compress::vc_compress_clear_history,
             rename::rename_get_config,
             rename::rename_set_config,
             rename::rename_scan,
@@ -931,7 +1077,23 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 concat::shutdown_active(app);
+                compress::shutdown_active(app);
                 classify::shutdown_move(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_validate_auth_window_url() {
+        assert!(validate_auth_window_url("https://javdb.com/login").is_ok());
+        assert!(validate_auth_window_url("http://127.0.0.1:8080/test").is_ok());
+        assert!(validate_auth_window_url("file:///C:/Windows/win.ini").is_err());
+        assert!(validate_auth_window_url("javascript:alert(1)").is_err());
+        assert!(validate_auth_window_url("data:text/html,hi").is_err());
+        assert!(validate_auth_window_url("not-a-url").is_err());
+    }
 }

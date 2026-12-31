@@ -2,7 +2,8 @@ use crate::http::HttpResponse;
 use chrono::{TimeZone, Utc};
 use regex::Regex;
 use serde::Serialize;
-use std::sync::LazyLock;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 
 pub const NON_QUALITY_TAGS: &[&str] = &["相近", "ed2k", "在线"];
 
@@ -25,6 +26,82 @@ static RE_SUB: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)中文字幕|中字|字幕|chinese[ ._-]?sub").unwrap());
 static RE_UNC: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)无码|uncensored|破解|流出|leak").unwrap());
+static RE_FC2_DIGITS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^fc2?(?:[\s._-]*ppv)?[\s._-]*(\d{5,8})$").unwrap());
+static RE_ENTITY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);").unwrap());
+static RE_CF_EMAIL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?is)<a([^>]*class="[^"]*__cf_email__[^"]*"[^>]*)>.*?</a>"#).unwrap()
+});
+static RE_CILI_ITEM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?s)<li class="item".*?</li>"#).unwrap());
+static RE_CILI_LINK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"<a[^>]*class="link"[^>]*>"#).unwrap());
+static RE_CILI_B: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<b[\s>]").unwrap());
+static RE_CILI_MAG_ID: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"<input[^>]*\bid="input-magnet"[^>]*>"#).unwrap());
+static RE_CILI_MAG_CLS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"<input[^>]*class="[^"]*input-magnet[^"]*"[^>]*>"#).unwrap());
+static RE_CILI_META: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>").unwrap());
+static RE_JB_GID: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bvar\s+gid\s*=\s*(\d+)").unwrap());
+static RE_JB_IMG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bvar\s+img\s*=\s*'([^']*)'").unwrap());
+static RE_JB_UC: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bvar\s+uc\s*=\s*(\d+)").unwrap());
+static RE_JB_LANG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bvar\s+lang\s*=\s*'([^']*)'").unwrap());
+static RE_JB_BOX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"<a([^>]*\bclass\s*=\s*"[^"]*\bmovie-box\b[^"]*"[^>]*)>"#).unwrap());
+static RE_JB_CODE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"/([^/?#]+)/?(?:[?#].*)?$").unwrap());
+static RE_TR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<tr[^>]*>").unwrap());
+static RE_TD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<td[^>]*>").unwrap());
+static RE_A_HREF: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"<a([^>]*\bhref\s*=\s*"[^"]*"[^>]*)>"#).unwrap());
+static RE_A_CUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<a\b|</a>").unwrap());
+static RE_AGE_GATE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)<title>\s*Age Verification").unwrap());
+static RE_CF_CHALLENGE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)challenge-platform|just a moment|cf_chl").unwrap());
+static RE_JDB_LOGIN_TITLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)<title[^>]*>[^<]*(?:登入|登录|Sign\s*in|Login)[^<]*</title>").unwrap()
+});
+static RE_JDB_CARD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?is)<a\b([^>]*href=["'](/v/[^"'#?]+)["'][^>]*)>(.*?)</a>"#).unwrap()
+});
+static RE_JDB_STRONG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?is)<strong[^>]*>(.*?)</strong>").unwrap());
+static RE_JDB_ITEM_START: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?i)<div\s+class="item\b[^"]*""#).unwrap());
+static RE_JDB_MAG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?i)href=["'](magnet:\?[^"']+)["']"#).unwrap());
+static RE_JDB_NAME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?is)<span\s+class="name"[^>]*>(.*?)</span>"#).unwrap());
+static RE_JDB_META: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?is)<span\s+class="meta"[^>]*>(.*?)</span>"#).unwrap());
+static RE_JDB_TIME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?is)<span\s+class="time"[^>]*>(.*?)</span>"#).unwrap());
+static RE_JDB_TAG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?is)<span\s+class="tag[^"]*"[^>]*>(.*?)</span>"#).unwrap());
+static RE_JDB_SIZE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(\d+(?:[.,]\d+)?\s*(?:TB|GB|MB|KB|B))").unwrap());
+static RE_DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{4}-\d{2}-\d{2}").unwrap());
+static RE_HTML_TITLE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap());
+static RE_LTX_INIT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?is)<script\b[^>]*\bid=["']?__LTX_INIT__["']?[^>]*>(.*?)</script>"#).unwrap()
+});
+static RE_ED2K_NAME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^ed2k://\|file\|([^|]*)\|").unwrap());
+static RE_DN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[?&]dn=([^&]*)").unwrap());
+static RE_PCT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)%[0-9a-f]{2}").unwrap());
+
+static ATTR_RE_CACHE: LazyLock<Mutex<HashMap<String, Regex>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+static DIV_RE_CACHE: LazyLock<Mutex<HashMap<String, Regex>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ResultRow {
@@ -127,8 +204,7 @@ pub fn extract_fc2_digits(s: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    let re = Regex::new(r"(?i)^fc2?(?:[\s._-]*ppv)?[\s._-]*(\d{5,8})$").unwrap();
-    if let Some(cap) = re.captures(trimmed) {
+    if let Some(cap) = RE_FC2_DIGITS.captures(trimmed) {
         return Some(cap[1].to_string());
     }
     None
@@ -274,8 +350,8 @@ pub fn decode_entities(s: &str) -> String {
     if !s.contains('&') {
         return s.to_string();
     }
-    let re = Regex::new(r"&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);").unwrap();
-    re.replace_all(s, |caps: &regex::Captures| {
+    RE_ENTITY
+        .replace_all(s, |caps: &regex::Captures| {
         let ent = &caps[1];
         if let Some(rest) = ent.strip_prefix('#') {
             let code = if let Some(hex) = rest.strip_prefix('x').or_else(|| rest.strip_prefix('X'))
@@ -323,11 +399,24 @@ pub fn text_of(html: &str) -> String {
 }
 
 pub fn get_attr(open_tag: &str, name: &str) -> String {
-    let pat = format!(
-        r#"(?i)(?:^|\s){}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#,
-        regex::escape(name)
-    );
-    let re = Regex::new(&pat).unwrap();
+    let key = name.to_ascii_lowercase();
+    let re = {
+        let mut cache = ATTR_RE_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(r) = cache.get(&key) {
+            r.clone()
+        } else {
+            let pat = format!(
+                r#"(?i)(?:^|\s){}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#,
+                regex::escape(name)
+            );
+            let compiled = Regex::new(&pat).unwrap();
+            if cache.len() >= 64 {
+                cache.clear();
+            }
+            cache.insert(key, compiled.clone());
+            compiled
+        }
+    };
     if let Some(cap) = re.captures(open_tag) {
         let raw = cap
             .get(1)
@@ -358,8 +447,8 @@ pub fn decode_cf_email(hex: &str) -> String {
 }
 
 pub fn restore_cf_emails(html: &str) -> String {
-    let re = Regex::new(r#"(?is)<a([^>]*class="[^"]*__cf_email__[^"]*"[^>]*)>.*?</a>"#).unwrap();
-    re.replace_all(html, |caps: &regex::Captures| {
+    RE_CF_EMAIL
+        .replace_all(html, |caps: &regex::Captures| {
         let tag = format!("<a{}>", &caps[1]);
         let decoded = decode_cf_email(&get_attr(&tag, "data-cfemail"));
         if decoded.is_empty() {
@@ -424,8 +513,20 @@ where
 // ---- cilisousuo ----
 
 fn first_div(block: &str, cls: &str) -> String {
-    let pat = format!(r#"(?s)<div class="{}"[^>]*>(.*?)</div>"#, regex::escape(cls));
-    let re = Regex::new(&pat).unwrap();
+    let re = {
+        let mut cache = DIV_RE_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(r) = cache.get(cls) {
+            r.clone()
+        } else {
+            let pat = format!(r#"(?s)<div class="{}"[^>]*>(.*?)</div>"#, regex::escape(cls));
+            let compiled = Regex::new(&pat).unwrap();
+            if cache.len() >= 64 {
+                cache.clear();
+            }
+            cache.insert(cls.to_string(), compiled.clone());
+            compiled
+        }
+    };
     re.captures(block)
         .map(|c| c[1].to_string())
         .unwrap_or_default()
@@ -434,14 +535,11 @@ fn first_div(block: &str, cls: &str) -> String {
 pub fn parse_cilisousuo_list(html: &str, code: &str) -> Vec<CiliListItem> {
     let h = restore_cf_emails(&no_comments(html));
     let code_re = code_regex_rust(code);
-    let re_item = Regex::new(r#"(?s)<li class="item".*?</li>"#).unwrap();
-    let re_link = Regex::new(r#"<a[^>]*class="link"[^>]*>"#).unwrap();
-    let re_b = Regex::new(r"(?i)<b[\s>]").unwrap();
 
     let mut items = Vec::new();
-    for m in re_item.find_iter(&h) {
+    for m in RE_CILI_ITEM.find_iter(&h) {
         let block = m.as_str();
-        let href = re_link
+        let href = RE_CILI_LINK
             .find(block)
             .map(|lm| get_attr(lm.as_str(), "href"))
             .unwrap_or_default();
@@ -462,7 +560,7 @@ pub fn parse_cilisousuo_list(html: &str, code: &str) -> Vec<CiliListItem> {
         } else {
             String::new()
         };
-        let exact = re_b.is_match(&title_html)
+        let exact = RE_CILI_B.is_match(&title_html)
             || code_re
                 .as_ref()
                 .map(|r| r.is_match(&title) || r.is_match(&file))
@@ -486,18 +584,15 @@ pub fn parse_cilisousuo_list(html: &str, code: &str) -> Vec<CiliListItem> {
 
 pub fn parse_cilisousuo_detail(raw_html: &str) -> CiliDetail {
     let html = no_comments(raw_html);
-    let re_id = Regex::new(r#"<input[^>]*\bid="input-magnet"[^>]*>"#).unwrap();
-    let re_cls = Regex::new(r#"<input[^>]*class="[^"]*input-magnet[^"]*"[^>]*>"#).unwrap();
-    let magnet_raw = re_id
+    let magnet_raw = RE_CILI_MAG_ID
         .find(&html)
-        .or_else(|| re_cls.find(&html))
+        .or_else(|| RE_CILI_MAG_CLS.find(&html))
         .map(|m| decode_entities(&get_attr(m.as_str(), "value")))
         .unwrap_or_default();
 
-    let re_meta = Regex::new(r"(?s)<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>").unwrap();
     let mut date = String::new();
     let mut size_text = String::new();
-    for cap in re_meta.captures_iter(&html) {
+    for cap in RE_CILI_META.captures_iter(&html) {
         let k = text_of(&cap[1])
             .trim_end_matches(|c: char| c.is_whitespace() || c == ':' || c == '：')
             .to_string();
@@ -525,31 +620,30 @@ pub fn parse_cilisousuo_detail(raw_html: &str) -> CiliDetail {
 
 pub fn parse_javbus_movie(raw_html: &str) -> Option<JavBusMovie> {
     let html = no_comments(raw_html);
-    let re_gid = Regex::new(r"\bvar\s+gid\s*=\s*(\d+)").unwrap();
-    let gid = re_gid.captures(&html)?[1].to_string();
-    let pick = |pat: &str, dflt: &str| -> String {
-        Regex::new(pat)
-            .ok()
-            .and_then(|r| r.captures(&html))
-            .map(|c| c[1].to_string())
-            .unwrap_or_else(|| dflt.to_string())
-    };
+    let gid = RE_JB_GID.captures(&html)?[1].to_string();
     Some(JavBusMovie {
         gid,
-        img: pick(r"\bvar\s+img\s*=\s*'([^']*)'", ""),
-        uc: pick(r"\bvar\s+uc\s*=\s*(\d+)", "0"),
-        lang: pick(r"\bvar\s+lang\s*=\s*'([^']*)'", "zh"),
+        img: RE_JB_IMG
+            .captures(&html)
+            .map(|c| c[1].to_string())
+            .unwrap_or_default(),
+        uc: RE_JB_UC
+            .captures(&html)
+            .map(|c| c[1].to_string())
+            .unwrap_or_else(|| "0".to_string()),
+        lang: RE_JB_LANG
+            .captures(&html)
+            .map(|c| c[1].to_string())
+            .unwrap_or_else(|| "zh".to_string()),
     })
 }
 
 pub fn parse_javbus_search(raw_html: &str) -> Vec<String> {
     let html = no_comments(raw_html);
-    let re_a = Regex::new(r#"<a([^>]*\bclass\s*=\s*"[^"]*\bmovie-box\b[^"]*"[^>]*)>"#).unwrap();
-    let re_code = Regex::new(r"/([^/?#]+)/?(?:[?#].*)?$").unwrap();
     let mut out = Vec::new();
-    for cap in re_a.captures_iter(&html) {
+    for cap in RE_JB_BOX.captures_iter(&html) {
         let href = get_attr(&format!("<a{}>", &cap[1]), "href");
-        if let Some(c) = re_code.captures(&href) {
+        if let Some(c) = RE_JB_CODE.captures(&href) {
             let code = urlencoding::decode(&c[1])
                 .map(|s| s.into_owned())
                 .unwrap_or_else(|_| c[1].to_string());
@@ -563,15 +657,11 @@ pub fn parse_javbus_search(raw_html: &str) -> Vec<String> {
 
 pub fn parse_javbus_magnets(raw_html: &str) -> Vec<JavBusMagnet> {
     let html = no_comments(raw_html);
-    let re_tr = Regex::new(r"<tr[^>]*>").unwrap();
-    let re_td = Regex::new(r"<td[^>]*>").unwrap();
-    let re_a = Regex::new(r#"<a([^>]*\bhref\s*=\s*"[^"]*"[^>]*)>"#).unwrap();
-    let re_cut = Regex::new(r"<a\b|</a>").unwrap();
 
     let mut rows = Vec::new();
-    for part in re_tr.split(&html).skip(1) {
+    for part in RE_TR.split(&html).skip(1) {
         let row = part.split("</tr>").next().unwrap_or("");
-        let tds: Vec<&str> = re_td
+        let tds: Vec<&str> = RE_TD
             .split(row)
             .skip(1)
             .map(|td| td.split("</td>").next().unwrap_or(""))
@@ -579,7 +669,7 @@ pub fn parse_javbus_magnets(raw_html: &str) -> Vec<JavBusMagnet> {
         if tds.is_empty() {
             continue;
         }
-        let Some(am) = re_a.captures(tds[0]) else {
+        let Some(am) = RE_A_HREF.captures(tds[0]) else {
             continue;
         };
         let open = format!("<a{}>", &am[1]);
@@ -589,7 +679,7 @@ pub fn parse_javbus_magnets(raw_html: &str) -> Vec<JavBusMagnet> {
         }
         let full_m = am.get(0).unwrap();
         let after = &tds[0][full_m.end()..];
-        let name_raw = if let Some(cm) = re_cut.find(after) {
+        let name_raw = if let Some(cm) = RE_A_CUT.find(after) {
             &after[..cm.start()]
         } else {
             after
@@ -636,8 +726,7 @@ pub fn is_verify_response(res: &HttpResponse) -> bool {
     if res.status == 200 {
         let head = String::from_utf8_lossy(&res.body[..res.body.len().min(4000)]);
         let cleaned = no_comments(&head);
-        let re = Regex::new(r"(?i)<title>\s*Age Verification").unwrap();
-        return re.is_match(&cleaned);
+        return RE_AGE_GATE.is_match(&cleaned);
     }
     false
 }
@@ -648,8 +737,7 @@ pub fn cf_challenge(res: &HttpResponse) -> bool {
     }
     if matches!(res.status, 403 | 503 | 429) {
         let head = String::from_utf8_lossy(&res.body[..res.body.len().min(20000)]);
-        let re = Regex::new(r"(?i)challenge-platform|just a moment|cf_chl").unwrap();
-        return re.is_match(&head);
+        return RE_CF_CHALLENGE.is_match(&head);
     }
     false
 }
@@ -662,25 +750,22 @@ pub fn is_javdb_login_page(res: &HttpResponse) -> bool {
         return true;
     }
     let head = String::from_utf8_lossy(&res.body[..res.body.len().min(6000)]);
-    let re = Regex::new(r"(?i)<title[^>]*>[^<]*(?:登入|登录|Sign\s*in|Login)[^<]*</title>").unwrap();
-    re.is_match(&head)
+    RE_JDB_LOGIN_TITLE.is_match(&head)
 }
 
 pub fn parse_javdb_search(html: &str) -> Vec<JavDbSearchItem> {
     let h = no_comments(html);
-    let re_card = Regex::new(r#"(?is)<a\b([^>]*href=["'](/v/[^"'#?]+)["'][^>]*)>(.*?)</a>"#).unwrap();
-    let re_strong = Regex::new(r"(?is)<strong[^>]*>(.*?)</strong>").unwrap();
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
-    for cap in re_card.captures_iter(&h) {
+    for cap in RE_JDB_CARD.captures_iter(&h) {
         let attrs = &cap[1];
         let href = cap[2].trim().to_string();
         if !seen.insert(href.clone()) {
             continue;
         }
         let inner = &cap[3];
-        let code = re_strong
+        let code = RE_JDB_STRONG
             .captures(inner)
             .map(|c| text_of(&c[1]))
             .unwrap_or_default();
@@ -705,19 +790,10 @@ pub fn parse_javdb_magnets(html: &str) -> Vec<JavDbMagnet> {
         h.as_str()
     };
 
-    let re_item_start = Regex::new(r#"(?i)<div\s+class="item\b[^"]*""#).unwrap();
-    let starts: Vec<usize> = re_item_start.find_iter(scope).map(|m| m.start()).collect();
+    let starts: Vec<usize> = RE_JDB_ITEM_START.find_iter(scope).map(|m| m.start()).collect();
     if starts.is_empty() {
         return Vec::new();
     }
-
-    let re_mag = Regex::new(r#"(?i)href=["'](magnet:\?[^"']+)["']"#).unwrap();
-    let re_name = Regex::new(r#"(?is)<span\s+class="name"[^>]*>(.*?)</span>"#).unwrap();
-    let re_meta = Regex::new(r#"(?is)<span\s+class="meta"[^>]*>(.*?)</span>"#).unwrap();
-    let re_time = Regex::new(r#"(?is)<span\s+class="time"[^>]*>(.*?)</span>"#).unwrap();
-    let re_tag = Regex::new(r#"(?is)<span\s+class="tag[^"]*"[^>]*>(.*?)</span>"#).unwrap();
-    let re_size = Regex::new(r"(?i)(\d+(?:[.,]\d+)?\s*(?:TB|GB|MB|KB|B))").unwrap();
-    let re_date = Regex::new(r"\d{4}-\d{2}-\d{2}").unwrap();
 
     let mut rows = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -725,7 +801,7 @@ pub fn parse_javdb_magnets(html: &str) -> Vec<JavDbMagnet> {
     for (idx, &start) in starts.iter().enumerate() {
         let end = starts.get(idx + 1).copied().unwrap_or(scope.len());
         let block = &scope[start..end];
-        let Some(mc) = re_mag.captures(block) else {
+        let Some(mc) = RE_JDB_MAG.captures(block) else {
             continue;
         };
         let link = decode_entities(&mc[1]).trim().to_string();
@@ -737,14 +813,14 @@ pub fn parse_javdb_magnets(html: &str) -> Vec<JavDbMagnet> {
             continue;
         }
 
-        let name = re_name
+        let name = RE_JDB_NAME
             .captures(block)
             .map(|c| text_of(&c[1]))
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "磁力链接".to_string());
 
         let mut tags = Vec::new();
-        for tc in re_tag.captures_iter(block) {
+        for tc in RE_JDB_TAG.captures_iter(block) {
             let t = text_of(&tc[1]);
             let norm_t = match t.as_str() {
                 "高清" | "HD" => Some("高清"),
@@ -765,21 +841,21 @@ pub fn parse_javdb_magnets(html: &str) -> Vec<JavDbMagnet> {
             }
         }
 
-        let meta_text = re_meta
+        let meta_text = RE_JDB_META
             .captures(block)
             .map(|c| text_of(&c[1]))
             .unwrap_or_default();
-        let size_text = re_size
+        let size_text = RE_JDB_SIZE
             .captures(&meta_text)
             .map(|c| c[1].replace(' ', ""))
             .unwrap_or_default();
         let size = parse_size(&size_text);
 
-        let time_text = re_time
+        let time_text = RE_JDB_TIME
             .captures(block)
             .map(|c| text_of(&c[1]))
             .unwrap_or_default();
-        let date = re_date
+        let date = RE_DATE
             .find(&time_text)
             .map(|m| m.as_str().to_string())
             .unwrap_or(time_text);
@@ -837,8 +913,8 @@ pub fn parse_html_title(html: &str) -> String {
         end -= 1;
     }
     let head = &html[..end];
-    let re = Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap();
-    re.captures(head)
+    RE_HTML_TITLE
+        .captures(head)
         .map(|c| text_of(&c[1]))
         .unwrap_or_default()
 }
@@ -846,9 +922,7 @@ pub fn parse_html_title(html: &str) -> String {
 // ---- ltxlib ----
 
 pub fn parse_ltx_movie(raw_html: &str, code: &str) -> Option<LtxMoviePage> {
-    let re = Regex::new(r#"(?is)<script\b[^>]*\bid=["']?__LTX_INIT__["']?[^>]*>(.*?)</script>"#)
-        .unwrap();
-    let cap = re.captures(raw_html)?;
+    let cap = RE_LTX_INIT.captures(raw_html)?;
     let st: serde_json::Value = serde_json::from_str(&cap[1]).ok()?;
     let obj = st.as_object()?;
     if let Some(mode) = obj.get("mode") {
@@ -878,17 +952,14 @@ pub fn parse_ltx_movie(raw_html: &str, code: &str) -> Option<LtxMoviePage> {
 }
 
 pub fn ltx_link_name(link: &str) -> String {
-    let re_ed2k = Regex::new(r"(?i)^ed2k://\|file\|([^|]*)\|").unwrap();
-    let re_dn = Regex::new(r"[?&]dn=([^&]*)").unwrap();
-    let raw = if let Some(c) = re_ed2k.captures(link) {
+    let raw = if let Some(c) = RE_ED2K_NAME.captures(link) {
         c[1].to_string()
-    } else if let Some(c) = re_dn.captures(link) {
+    } else if let Some(c) = RE_DN.captures(link) {
         c[1].to_string()
     } else {
         String::new()
     };
-    let re_pct = Regex::new(r"(?i)%[0-9a-f]{2}").unwrap();
-    if re_pct.is_match(&raw) {
+    if RE_PCT.is_match(&raw) {
         urlencoding::decode(&raw)
             .map(|s| s.into_owned())
             .unwrap_or(raw)

@@ -10,7 +10,7 @@ use crate::parse::{
 use rand::Rng;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
@@ -93,6 +93,61 @@ pub struct CiliPager {
 /// 几条并发完成时界面连续重绘；不足间隔的更新会随这一批结束时的整体广播一起发出
 const ROWS_EMIT_MIN_INTERVAL: Duration = Duration::from_millis(250);
 
+fn rand_range_ms(low: u64, high: u64) -> u64 {
+    rand::thread_rng().gen_range(low..=high)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn dispatch_source(
+    app: &AppHandle,
+    search_id: &str,
+    code: &str,
+    mode: &str,
+    src: &SourceConfig,
+    is_batch: bool,
+    via_proxy: bool,
+    http: &HttpClient,
+    session: &Arc<SearchSession>,
+    t0: Instant,
+) {
+    let urls: Vec<String> = src
+        .urls
+        .iter()
+        .map(|u| u.trim_end_matches('/').to_string())
+        .collect();
+    match src.id.as_str() {
+        "cilisousuo" => {
+            run_cilisousuo(
+                app, search_id, code, mode, &urls, src.limit, &src.sort, is_batch, http, session,
+                t0,
+            )
+            .await;
+        }
+        "javbus" => {
+            run_javbus(
+                app, search_id, code, &urls, src.limit, &src.sort, via_proxy, http, session, t0,
+            )
+            .await;
+        }
+        "ltxlib" => {
+            run_ltxlib(
+                app, search_id, code, &urls, src.limit, &src.sort, via_proxy, http, session, t0,
+            )
+            .await;
+        }
+        "javdb" => {
+            run_javdb(
+                app, search_id, code, &urls, src.limit, &src.sort, via_proxy, http, session, t0,
+            )
+            .await;
+        }
+        "missav" => {
+            run_missav(app, search_id, code, &urls, via_proxy, http, session, t0).await;
+        }
+        _ => {}
+    }
+}
+
 impl CiliPager {
     fn remaining(&self) -> usize {
         self.picked.len().saturating_sub(self.cursor)
@@ -115,7 +170,7 @@ impl CiliPager {
 
     pub async fn load_batch(&mut self) -> (usize, bool, usize) {
         let target = self.rows.len() + self.limit;
-        let conc = if self.batch { 3 } else { 5 };
+        let conc = if self.batch { 2 } else { 3 };
         let referer = format!("{}/search?q={}", self.base, urlencoding::encode(&self.code));
 
         while !self.http.is_cancelled() && self.rows.len() < target && self.cursor < self.picked.len() {
@@ -152,7 +207,7 @@ impl CiliPager {
             let last_emit = self.last_emit.clone();
             let mut handles = Vec::new();
 
-            for (row_pos, it) in batch_items {
+            for (item_idx, (row_pos, it)) in batch_items.into_iter().enumerate() {
                 let sem = sem.clone();
                 let http = self.http.clone();
                 let base = self.base.clone();
@@ -168,13 +223,23 @@ impl CiliPager {
                     if http.is_cancelled() {
                         return;
                     }
+                    if item_idx > 0 {
+                        let stagger_ms = ((item_idx % conc) as u64) * 150;
+                        if stagger_ms > 0 && !http.sleep_cancellable(stagger_ms).await {
+                            return;
+                        }
+                    }
                     let detail_url = abs_url(&base, &it.detail_path);
                     let res = http
-                        .get_with_retry(&detail_url, None, &[("Referer", &referer)], 12000, 1)
+                        .get_with_retry(&detail_url, None, &[("Referer", &referer)], 18000, 2)
                         .await;
                     let mut guard = shared_rows.lock().await;
                     if let Some(row) = guard.get_mut(row_pos) {
                         match res {
+                            Ok(r) if cf_challenge(&r) => {
+                                row.state = "failed".to_string();
+                                row.reason = "详情页触发 Cloudflare 验证，请稍后再试".to_string();
+                            }
                             Ok(r) if r.status == 200 => {
                                 let d = parse_cilisousuo_detail(&r.text());
                                 if d.magnet.is_empty() {
@@ -304,16 +369,23 @@ pub struct SearchSession {
     pub loaders: Arc<Mutex<HashMap<String, SourceLoader>>>,
     /// 创建序号，用于淘汰最旧的会话
     seq: u64,
-    /// 搜索任务是否仍在运行；运行中的会话不淘汰（取消和翻页都要靠它）
-    running: AtomicBool,
+    /// 活跃搜索/重试任务计数；非 0 时不淘汰（取消和翻页都要靠它）
+    running: AtomicUsize,
 }
 
-/// 搜索任务结束（含提前返回 / panic）时自动清除会话的运行中标志
+/// 搜索/重试任务运行期间递增会话活跃计数，结束（含提前返回 / panic）时自动递减
 struct RunningGuard(Arc<SearchSession>);
+
+impl RunningGuard {
+    fn enter(session: Arc<SearchSession>) -> Self {
+        session.running.fetch_add(1, Ordering::Relaxed);
+        Self(session)
+    }
+}
 
 impl Drop for RunningGuard {
     fn drop(&mut self) {
-        self.0.running.store(false, Ordering::Relaxed);
+        self.0.running.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -350,13 +422,15 @@ impl SearchManager {
         if uniq.is_empty() {
             return uniq;
         }
-        push_recent(&uniq);
+        if let Some(updated_cfg) = push_recent(&uniq) {
+            let _ = app.emit("config-updated", &updated_cfg);
+        }
 
         let session = Arc::new(SearchSession {
             cancelled: Arc::new(AtomicBool::new(false)),
             loaders: Arc::new(Mutex::new(HashMap::new())),
             seq: self.next_seq.fetch_add(1, Ordering::Relaxed),
-            running: AtomicBool::new(true),
+            running: AtomicUsize::new(0),
         });
         {
             let mut map = self.sessions.lock().await;
@@ -365,7 +439,7 @@ impl SearchManager {
             while map.len() > MAX_SESSIONS {
                 let oldest_idle = map
                     .iter()
-                    .filter(|(_, s)| !s.running.load(Ordering::Relaxed))
+                    .filter(|(_, s)| s.running.load(Ordering::Relaxed) == 0)
                     .min_by_key(|(_, s)| s.seq)
                     .map(|(id, _)| id.clone());
                 let Some(oldest_idle) = oldest_idle else {
@@ -380,7 +454,7 @@ impl SearchManager {
         let is_batch = uniq.len() > 1;
 
         tokio::spawn(async move {
-            let _running = RunningGuard(session.clone());
+            let _running = RunningGuard::enter(session.clone());
             let proxy_info = detect_system_proxy();
             let _ = app.emit(
                 "search-proxy",
@@ -443,7 +517,7 @@ impl SearchManager {
             let mut source_handles = Vec::new();
             for src in enabled {
                 let conc = match src.id.as_str() {
-                    "cilisousuo" => 3,
+                    "cilisousuo" => 2,
                     "javbus" => 2,
                     "ltxlib" => 3,
                     "javdb" => 2,
@@ -460,7 +534,7 @@ impl SearchManager {
 
                 source_handles.push(tokio::spawn(async move {
                     let mut code_handles = Vec::new();
-                    for code in codes_clone {
+                    for (code_idx, code) in codes_clone.into_iter().enumerate() {
                         let sem = sem.clone();
                         let src = src.clone();
                         let app = app.clone();
@@ -487,59 +561,26 @@ impl SearchManager {
                                     ..Default::default()
                                 },
                             );
-                            let t0 = Instant::now();
-                            let urls: Vec<String> = src
-                                .urls
-                                .iter()
-                                .map(|u| u.trim_end_matches('/').to_string())
-                                .collect();
-                            match src.id.as_str() {
-                                "cilisousuo" => {
-                                    run_cilisousuo(
-                                        &app,
-                                        &search_id,
-                                        &code,
-                                        &mode_for_code,
-                                        &urls,
-                                        src.limit,
-                                        &src.sort,
-                                        is_batch,
-                                        &http,
-                                        &session,
-                                        t0,
-                                    )
-                                    .await;
+                            if is_batch && code_idx > 0 && matches!(src.id.as_str(), "javdb" | "cilisousuo") {
+                                let delay_ms = rand_range_ms(250, 550);
+                                if !http.sleep_cancellable(delay_ms).await {
+                                    return;
                                 }
-                                "javbus" => {
-                                    run_javbus(
-                                        &app, &search_id, &code, &urls, src.limit, &src.sort,
-                                        via_proxy, &http, &session, t0,
-                                    )
-                                    .await;
-                                }
-                                "ltxlib" => {
-                                    run_ltxlib(
-                                        &app, &search_id, &code, &urls, src.limit, &src.sort,
-                                        via_proxy, &http, &session, t0,
-                                    )
-                                    .await;
-                                }
-                                "javdb" => {
-                                    run_javdb(
-                                        &app, &search_id, &code, &urls, src.limit, &src.sort,
-                                        via_proxy, &http, &session, t0,
-                                    )
-                                    .await;
-                                }
-                                "missav" => {
-                                    run_missav(
-                                        &app, &search_id, &code, &urls, via_proxy, &http, &session,
-                                        t0,
-                                    )
-                                    .await;
-                                }
-                                _ => {}
                             }
+                            let t0 = Instant::now();
+                            dispatch_source(
+                                &app,
+                                &search_id,
+                                &code,
+                                &mode_for_code,
+                                &src,
+                                is_batch,
+                                via_proxy,
+                                &http,
+                                &session,
+                                t0,
+                            )
+                            .await;
                         });
                         code_handles.push((code_label, source_label, handle));
                     }
@@ -567,6 +608,174 @@ impl SearchManager {
         });
 
         uniq_ret
+    }
+
+    pub async fn retry_source(
+        &self,
+        app: AppHandle,
+        search_id: String,
+        code: String,
+        source_id: String,
+        mode: &str,
+    ) -> bool {
+        let mode_str = if mode == "fc2" { "fc2" } else { "jav" }.to_string();
+        let trimmed = code.trim();
+        if trimmed.is_empty() || source_id.trim().is_empty() {
+            return false;
+        }
+        let norm_code = if mode_str == "fc2" {
+            normalize_fc2_code(trimmed).unwrap_or_else(|| trimmed.to_string())
+        } else {
+            trimmed.to_string()
+        };
+
+        let session = {
+            let mut map = self.sessions.lock().await;
+            if let Some(existing) = map.get(&search_id).cloned() {
+                if existing.cancelled.load(Ordering::Relaxed) {
+                    return false;
+                }
+                existing
+            } else {
+                let s = Arc::new(SearchSession {
+                    cancelled: Arc::new(AtomicBool::new(false)),
+                    loaders: Arc::new(Mutex::new(HashMap::new())),
+                    seq: self.next_seq.fetch_add(1, Ordering::Relaxed),
+                    running: AtomicUsize::new(0),
+                });
+                map.insert(search_id.clone(), s.clone());
+                while map.len() > MAX_SESSIONS {
+                    let oldest_idle = map
+                        .iter()
+                        .filter(|(_, x)| x.running.load(Ordering::Relaxed) == 0)
+                        .min_by_key(|(_, x)| x.seq)
+                        .map(|(id, _)| id.clone());
+                    let Some(oldest_idle) = oldest_idle else {
+                        break;
+                    };
+                    map.remove(&oldest_idle);
+                }
+                s
+            }
+        };
+
+        {
+            let key = format!("{}\0{}", norm_code, source_id);
+            session.loaders.lock().await.remove(&key);
+        }
+
+        let cfg = load_config();
+        let Some(src) = cfg.sources.into_iter().find(|s| s.id == source_id) else {
+            emit_state(
+                &app,
+                &search_id,
+                &norm_code,
+                &source_id,
+                SourceStatePatch {
+                    status: Some("failed".to_string()),
+                    reason: Some("未找到该来源配置".to_string()),
+                    ..Default::default()
+                },
+            );
+            return false;
+        };
+
+        tokio::spawn(async move {
+            let _running = RunningGuard::enter(session.clone());
+            let proxy_info = detect_system_proxy();
+            let _ = app.emit(
+                "search-proxy",
+                SearchProxyPayload {
+                    search_id: search_id.clone(),
+                    info: proxy_info.clone(),
+                },
+            );
+            if session.cancelled.load(Ordering::Relaxed) {
+                return;
+            }
+            let proxy_pair = if proxy_info.mode == "proxy" {
+                match (&proxy_info.host, proxy_info.port) {
+                    (Some(h), Some(p)) => Some((h.clone(), p)),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let via_proxy = proxy_pair.is_some();
+
+            let http = match HttpClient::new(proxy_pair.as_ref(), session.cancelled.clone()) {
+                Ok(c) => c,
+                Err(e) => {
+                    emit_state(
+                        &app,
+                        &search_id,
+                        &norm_code,
+                        &source_id,
+                        SourceStatePatch {
+                            status: Some("failed".to_string()),
+                            reason: Some(e.reason),
+                            ..Default::default()
+                        },
+                    );
+                    return;
+                }
+            };
+
+            emit_rows(&app, &search_id, &norm_code, &source_id, Vec::new());
+            emit_state(
+                &app,
+                &search_id,
+                &norm_code,
+                &source_id,
+                SourceStatePatch {
+                    status: Some("running".to_string()),
+                    reason: Some(String::new()),
+                    kind: Some(String::new()),
+                    note: Some(String::new()),
+                    more: Some(false),
+                    remaining: Some(0),
+                    loading: Some(false),
+                    ..Default::default()
+                },
+            );
+
+            let app_task = app.clone();
+            let sid_task = search_id.clone();
+            let code_task = norm_code.clone();
+            let sess_task = session.clone();
+            let mode_task = mode_str.clone();
+            let h = tokio::spawn(async move {
+                let t0 = Instant::now();
+                dispatch_source(
+                    &app_task,
+                    &sid_task,
+                    &code_task,
+                    &mode_task,
+                    &src,
+                    false,
+                    via_proxy,
+                    &http,
+                    &sess_task,
+                    t0,
+                )
+                .await;
+            });
+            if let Err(e) = h.await {
+                emit_state(
+                    &app,
+                    &search_id,
+                    &norm_code,
+                    &source_id,
+                    SourceStatePatch {
+                        status: Some("failed".to_string()),
+                        reason: Some(join_error_reason(e)),
+                        ..Default::default()
+                    },
+                );
+            }
+        });
+
+        true
     }
 
     pub async fn cancel_search(&self, search_id: &str) {
@@ -790,9 +999,13 @@ async fn run_cilisousuo(
         for q in &queries {
             let url = format!("{}/search?q={}", b, urlencoding::encode(q));
             match http
-                .get_with_retry(&url, None, &[("Referer", &referer)], 20000, 1)
+                .get_with_retry(&url, None, &[("Referer", &referer)], 20000, 2)
                 .await
             {
+                Ok(res) if cf_challenge(&res) => {
+                    last_err = "触发 Cloudflare 验证，请稍后再试".to_string();
+                    break;
+                }
                 Ok(res) if res.status == 200 => {
                     domain_ok = true;
                     combined = parse_cilisousuo_list(&res.text(), code);
@@ -958,7 +1171,7 @@ async fn run_javbus(
         let url = format!("{}/{}", b, urlencoding::encode(code));
         let referer = format!("{}/", b);
         match http
-            .get_with_retry(&url, cookie_for(b, &url, &cookie), &[("Referer", &referer)], 25000, 1)
+            .get_with_retry(&url, cookie_for(b, &url, &cookie), &[("Referer", &referer)], 25000, 2)
             .await
         {
             Ok(res) => {
@@ -981,7 +1194,7 @@ async fn run_javbus(
                 if res.status == 404 {
                     let s_url = format!("{}/search/{}", b, urlencoding::encode(code));
                     match http
-                        .get_with_retry(&s_url, cookie_for(b, &s_url, &cookie), &[("Referer", &referer)], 25000, 1)
+                        .get_with_retry(&s_url, cookie_for(b, &s_url, &cookie), &[("Referer", &referer)], 25000, 2)
                         .await
                     {
                         Ok(sres) => {
@@ -1040,7 +1253,7 @@ async fn run_javbus(
                                   cookie_for(b, &p_url, &cookie),
                                     &[("Referer", &referer)],
                                     25000,
-                                    1,
+                                    2,
                                 )
                                 .await
                             {
@@ -1141,7 +1354,7 @@ async fn run_javbus(
                 ("X-Requested-With", "XMLHttpRequest"),
             ],
             25000,
-            1,
+            2,
         )
         .await
     {
@@ -1315,7 +1528,7 @@ async fn run_ltxlib(
         let url = format!("{}/movie/{}", b, urlencoding::encode(code));
         let referer = format!("{}/", b);
         match http
-            .get_with_retry(&url, cookie_for(b, &url, &cookie), &[("Referer", &referer)], 25000, 1)
+            .get_with_retry(&url, cookie_for(b, &url, &cookie), &[("Referer", &referer)], 25000, 2)
             .await
         {
             Ok(res) => {
@@ -1522,7 +1735,7 @@ async fn run_javdb(
         let s_url = format!("{}/search?q={}&f=all", b, urlencoding::encode(&search_q));
         let referer = format!("{}/", b);
         match http
-            .get_with_retry(&s_url, cookie_for(b, &s_url, &cookie), &[("Referer", &referer)], 20000, 1)
+            .get_with_retry(&s_url, cookie_for(b, &s_url, &cookie), &[("Referer", &referer)], 20000, 2)
             .await
         {
             Ok(res) => {
@@ -1624,10 +1837,15 @@ async fn run_javdb(
         return;
     };
 
+    let pause_ms = rand_range_ms(150, 350);
+    if !http.sleep_cancellable(pause_ms).await {
+        return;
+    }
+
     let detail_url = abs_url(&base, &hit.href);
     let referer = format!("{}/search?q={}&f=all", base, urlencoding::encode(&search_q));
     match http
-        .get_with_retry(&detail_url, cookie_for(&base, &detail_url, &cookie), &[("Referer", &referer)], 20000, 1)
+        .get_with_retry(&detail_url, cookie_for(&base, &detail_url, &cookie), &[("Referer", &referer)], 20000, 2)
         .await
     {
         Ok(res) => {
@@ -1966,7 +2184,7 @@ pub async fn test_source(source_id: &str) -> SourceTestResult {
     for base in urls {
         let probe_url = format!("{}/", base);
         let t0 = Instant::now();
-        match http.get_with_retry(&probe_url, cookie_opt, &[], 8000, 0).await {
+        match http.get_with_retry(&probe_url, cookie_opt, &[], 12000, 0).await {
             Ok(res) => {
                 let ms = t0.elapsed().as_millis() as u64;
                 if cf_challenge(&res) {

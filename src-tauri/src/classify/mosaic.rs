@@ -11,7 +11,8 @@ use std::fs;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -25,6 +26,8 @@ const MODEL_OUTPUT_NAME: &str = "output0";
 const FFMPEG_TIMEOUT: Duration = Duration::from_secs(15);
 /// 检测缓存每累计多少个结果落盘一次
 const CACHE_FLUSH_EVERY: usize = 20;
+/// 缓存最大条目数（优先保留手动标记与最近检测的条目）
+const MOSAIC_CACHE_MAX: usize = 5000;
 
 /// 全局 ONNX Runtime 环境。用 Mutex 而不是 OnceLock：初始化失败时不缓存错误，
 /// 用户补上 / 修复 onnxruntime.dll 后再点检测可以直接重试，不必重启程序
@@ -67,7 +70,7 @@ pub struct MosaicBatchResult {
     pub cached: usize,
 }
 
-fn exe_dir() -> PathBuf {
+pub(crate) fn exe_dir() -> PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
@@ -161,7 +164,29 @@ fn load_cache() -> HashMap<String, CacheEntry> {
     HashMap::new()
 }
 
-fn save_cache(map: &HashMap<String, CacheEntry>) -> Result<(), String> {
+fn prune_cache(map: &mut HashMap<String, CacheEntry>) {
+    prune_cache_to(map, MOSAIC_CACHE_MAX);
+}
+
+fn prune_cache_to(map: &mut HashMap<String, CacheEntry>, max_entries: usize) {
+    if map.len() <= max_entries {
+        return;
+    }
+    let mut entries: Vec<(String, CacheEntry)> = map.drain().collect();
+    entries.sort_by(|a, b| {
+        b.1.data
+            .manual
+            .cmp(&a.1.data.manual)
+            .then_with(|| b.1.ts.cmp(&a.1.ts))
+    });
+    entries.truncate(max_entries);
+    for (k, v) in entries {
+        map.insert(k, v);
+    }
+}
+
+fn save_cache(map: &mut HashMap<String, CacheEntry>) -> Result<(), String> {
+    prune_cache(map);
     crate::storage::write_json_atomic(&cache_file_path(), map)
 }
 
@@ -223,7 +248,7 @@ pub fn set_override(file_path: &str, label: &str) -> Result<(), String> {
             },
         );
     }
-    save_cache(&cache)
+    save_cache(&mut cache)
 }
 
 fn ensure_ort_env(dll_path: &Path) -> Result<Environment, String> {
@@ -476,45 +501,79 @@ fn detect_single_video(
     let mut strong_hits = 0u32;
     let mut max_conf = 0.0f32;
 
-    for sec in times {
-        if cancel_flag.load(Ordering::Relaxed) {
-            break;
-        }
-        let Some(buf) = extract_frame_rgb(ffmpeg, file_path, sec) else {
-            continue;
-        };
-        checked += 1;
-        let tensor_data = rgb_to_nchw_f32(&buf);
-        let Ok(input_tensor) = Tensor::from_array(([1usize, 3, IMG_SIZE, IMG_SIZE], tensor_data))
-        else {
-            continue;
-        };
-        let Ok(outputs) = session.run(ort::inputs![input_tensor]) else {
-            continue;
-        };
-        // 按名字取检测输出：模型另有一个掩码原型输出（output1），按位置取容易在重新导出模型后拿错
-        let conf = outputs
-            .get(MODEL_OUTPUT_NAME)
-            .and_then(|v| {
-                v.try_extract_tensor::<f32>()
-                    .ok()
-                    .map(|(shape, data)| parse_mosaic_score(shape, data))
-            })
-            .unwrap_or(0.0);
+    let workers = times.len().clamp(1, 2);
+    let next_idx = AtomicUsize::new(0);
+    let stop_prefetch = AtomicBool::new(false);
+    let (tx, rx) = sync_channel::<Vec<f32>>(2);
 
-        if conf > max_conf {
-            max_conf = conf;
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let tx_w = tx.clone();
+            let next_ref = &next_idx;
+            let stop_ref = &stop_prefetch;
+            let times_ref = &times;
+            scope.spawn(move || {
+                loop {
+                    if stop_ref.load(Ordering::Relaxed) || cancel_flag.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let idx = next_ref.fetch_add(1, Ordering::Relaxed);
+                    if idx >= times_ref.len() {
+                        break;
+                    }
+                    let Some(buf) = extract_frame_rgb(ffmpeg, file_path, times_ref[idx]) else {
+                        continue;
+                    };
+                    if stop_ref.load(Ordering::Relaxed) || cancel_flag.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let tensor_data = rgb_to_nchw_f32(&buf);
+                    if tx_w.send(tensor_data).is_err() {
+                        break;
+                    }
+                }
+            });
         }
-        if conf >= 0.50 {
-            hit_frames += 1;
+        drop(tx);
+
+        for tensor_data in rx {
+            if cancel_flag.load(Ordering::Relaxed) {
+                stop_prefetch.store(true, Ordering::Relaxed);
+                break;
+            }
+            checked += 1;
+            let Ok(input_tensor) = Tensor::from_array(([1usize, 3, IMG_SIZE, IMG_SIZE], tensor_data))
+            else {
+                continue;
+            };
+            let Ok(outputs) = session.run(ort::inputs![input_tensor]) else {
+                continue;
+            };
+            // 按名字取检测输出：模型另有一个掩码原型输出（output1），按位置取容易在重新导出模型后拿错
+            let conf = outputs
+                .get(MODEL_OUTPUT_NAME)
+                .and_then(|v| {
+                    v.try_extract_tensor::<f32>()
+                        .ok()
+                        .map(|(shape, data)| parse_mosaic_score(shape, data))
+                })
+                .unwrap_or(0.0);
+
+            if conf > max_conf {
+                max_conf = conf;
+            }
+            if conf >= 0.50 {
+                hit_frames += 1;
+            }
+            if conf >= 0.68 {
+                strong_hits += 1;
+            }
+            if strong_hits >= 3 || hit_frames >= 4 {
+                stop_prefetch.store(true, Ordering::Relaxed);
+                break;
+            }
         }
-        if conf >= 0.68 {
-            strong_hits += 1;
-        }
-        if strong_hits >= 3 || hit_frames >= 4 {
-            break;
-        }
-    }
+    });
 
     if checked == 0 {
         return MosaicResult {
@@ -672,7 +731,7 @@ where
                 );
                 cache_dirty = true;
                 if done % CACHE_FLUSH_EVERY == 0 {
-                    let _ = save_cache(&cache);
+                    let _ = save_cache(&mut cache);
                     cache_dirty = false;
                 }
             }
@@ -687,7 +746,7 @@ where
     }
 
     if cache_dirty {
-        let _ = save_cache(&cache);
+        let _ = save_cache(&mut cache);
     }
 
     Ok(MosaicBatchResult {
@@ -738,5 +797,36 @@ mod tests {
         assert!(shape[1] >= 5);
         let score = parse_mosaic_score(shape, data);
         assert!(score < 0.50, "blank frame should not trigger mosaic: {}", score);
+    }
+
+    #[test]
+    fn test_prune_cache_keeps_manual_and_newest() {
+        let mk = |key: &str, ts: u64, manual: bool| CacheEntry {
+            sig: "1_1".into(),
+            ts,
+            data: MosaicResult {
+                file: key.into(),
+                ok: true,
+                label: "uncensored".into(),
+                max_conf: 0.0,
+                hit_frames: 0,
+                strong_hits: 0,
+                checked_frames: 0,
+                duration: 0,
+                ms: 0,
+                manual,
+                error: None,
+            },
+        };
+        let mut map = HashMap::new();
+        map.insert("old".into(), mk("old", 10, false));
+        map.insert("manual_old".into(), mk("manual_old", 1, true));
+        map.insert("new1".into(), mk("new1", 30, false));
+        map.insert("new2".into(), mk("new2", 20, false));
+
+        prune_cache_to(&mut map, 2);
+        assert_eq!(map.len(), 2);
+        assert!(map.contains_key("manual_old"));
+        assert!(map.contains_key("new1"));
     }
 }

@@ -201,7 +201,7 @@ pub fn confirm_exit_while_running() -> bool {
     )
 }
 
-fn query_free_disk_space(target_path: &Path) -> Option<u64> {
+pub(crate) fn query_free_disk_space(target_path: &Path) -> Option<u64> {
     let mut cur = Some(target_path);
     let mut dir_to_check: Option<&Path> = None;
     while let Some(p) = cur {
@@ -306,7 +306,7 @@ fn is_merged_output(p: &Path) -> bool {
 }
 
 /// 两个路径字面量是否指向同一个文件（忽略大小写与斜杠方向）
-fn same_path(a: &str, b: &str) -> bool {
+pub(crate) fn same_path(a: &str, b: &str) -> bool {
     let norm = |s: &str| s.trim().replace('/', "\\").to_lowercase();
     norm(a) == norm(b)
 }
@@ -1002,7 +1002,7 @@ fn verify_output(
     Ok(())
 }
 
-fn norm_codec(raw: &str) -> &'static str {
+pub(crate) fn norm_codec(raw: &str) -> &'static str {
     let low = raw.trim().to_ascii_lowercase();
     if low.contains("av1") {
         "av1"
@@ -1013,7 +1013,7 @@ fn norm_codec(raw: &str) -> &'static str {
     }
 }
 
-fn norm_accel(raw: &str) -> &'static str {
+pub(crate) fn norm_accel(raw: &str) -> &'static str {
     match raw.trim().to_ascii_lowercase().as_str() {
         "nvenc" | "nvidia" => "nvenc",
         "qsv" | "intel" => "qsv",
@@ -1202,7 +1202,7 @@ fn normalize_for_shell_op(p: &Path) -> Option<String> {
     }
 }
 
-fn shell_recycle_paths(paths: &[&Path]) -> i32 {
+pub(crate) fn shell_recycle_paths(paths: &[&Path]) -> i32 {
     let mut buf: Vec<u16> = Vec::new();
     for p in paths {
         if let Some(norm) = normalize_for_shell_op(p) {
@@ -1526,7 +1526,7 @@ fn build_reencode_args(
     args
 }
 
-fn parse_out_time_us(val: &str) -> Option<f64> {
+pub(crate) fn parse_out_time_us(val: &str) -> Option<f64> {
     let trimmed = val.trim();
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("N/A") {
         return None;
@@ -1538,7 +1538,7 @@ fn parse_out_time_us(val: &str) -> Option<f64> {
     Some(us as f64 / 1_000_000.0)
 }
 
-fn parse_out_time_hms(val: &str) -> Option<f64> {
+pub(crate) fn parse_out_time_hms(val: &str) -> Option<f64> {
     let trimmed = val.trim();
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("N/A") || trimmed.starts_with('-') {
         return None;
@@ -1761,14 +1761,7 @@ pub fn vc_concat_clear_history() -> Result<(), String> {
 
 #[tauri::command]
 pub fn vc_concat_reveal_file(path: String) -> bool {
-    let p = path.trim();
-    if p.is_empty() {
-        return false;
-    }
-    Command::new("explorer.exe")
-        .args(["/select,", p])
-        .spawn()
-        .is_ok()
+    crate::system::reveal_in_folder(&path).ok
 }
 
 #[tauri::command]
@@ -1915,6 +1908,22 @@ pub fn vc_concat_cancel(state: State<'_, ConcatState>) -> bool {
     }
 }
 
+struct ConcatJobGuard(AppHandle);
+
+impl Drop for ConcatJobGuard {
+    fn drop(&mut self) {
+        use tauri::Manager;
+        let Some(state) = self.0.try_state::<ConcatState>() else {
+            return;
+        };
+        if let Ok(mut guard) = state.active.lock() {
+            *guard = None;
+            drop(guard);
+        }
+        drop(state);
+    }
+}
+
 #[tauri::command]
 pub async fn vc_concat_start(
     app: AppHandle,
@@ -1949,6 +1958,7 @@ pub async fn vc_concat_start(
             stamp: stamp.clone(),
         });
     }
+    let _job_guard = ConcatJobGuard(app.clone());
 
     let job_res = tauri::async_runtime::spawn_blocking(move || -> Result<ConcatDoneResult, String> {
         // 前端传入的探测结果必须与文件列表逐位对应，否则静音补齐时长 / 目标规格会用错
@@ -1979,9 +1989,7 @@ pub async fn vc_concat_start(
             _ => compat.can_copy,
         };
 
-        // 重编码时会给没有音轨的视频补一段静音，时长取视频时长；时长未知的视频（探测不到时长）
-        // 没法对齐，补出来的静音会和画面错位，所以直接报错点名文件
-        if !use_copy {
+        let check_unknown_silent = || -> Result<(), String> {
             let unknown: Vec<&str> = items
                 .iter()
                 .filter(|it| !it.has_audio && it.duration <= 0.0)
@@ -2008,6 +2016,13 @@ pub async fn vc_concat_start(
                     way_out
                 ));
             }
+            Ok(())
+        };
+
+        // 重编码时会给没有音轨的视频补一段静音，时长取视频时长；时长未知的视频（探测不到时长）
+        // 没法对齐，补出来的静音会和画面错位，所以直接报错点名文件
+        if !use_copy {
+            check_unknown_silent()?;
         }
 
         let total_dur: f64 = items.iter().map(|i| i.duration).sum();
@@ -2044,37 +2059,8 @@ pub async fn vc_concat_start(
             .unwrap_or("merged.mp4")
             .to_string();
 
-        let used_mode;
-        let code = if use_copy {
-            used_mode = "copy".to_string();
-            let list_lines: Vec<String> = req
-                .files
-                .iter()
-                .map(|f| format!("file '{}'", f.replace('\\', "/").replace('\'', "'\\''")))
-                .collect();
-            fs::write(&list_file, format!("{}\r\n", list_lines.join("\r\n")))
-                .map_err(|e| format!("写入拼接列表失败：{}", e))?;
-            let args = build_copy_args(&list_file, has_any_audio, use_faststart, &progress_file, &out_path);
-            let _ = app.emit(
-                "concat-progress",
-                ConcatProgressPayload {
-                    percent: 1,
-                    message: "启动零转码无损拼接…".into(),
-                    stage: "copy".into(),
-                },
-            );
-            run_ffmpeg_with_progress(
-                &app,
-                &ffmpeg,
-                &args,
-                &log_file,
-                &out_path,
-                true,
-                total_bytes,
-                total_dur,
-                &cancel_flag,
-            )?
-        } else {
+        let run_reencode = || -> Result<(i32, String), String> {
+            check_unknown_silent()?;
             let codec = norm_codec(&req.codec);
             let crf = req.crf.clamp(14, 35);
             let _ = app.emit(
@@ -2161,11 +2147,90 @@ pub async fn vc_concat_start(
                     total_dur,
                     &cancel_flag,
                 )?;
-                used_mode = format!("reencode-cpu-{}", codec);
+                Ok((c, format!("reencode-cpu-{}", codec)))
             } else {
-                used_mode = format!("reencode-{}-{}", chosen_accel, codec);
+                Ok((c, format!("reencode-{}-{}", chosen_accel, codec)))
             }
-            c
+        };
+
+        let mut actual_copy = use_copy;
+        let mut already_verified = false;
+        let used_mode;
+        let code = if use_copy {
+            let list_lines: Vec<String> = req
+                .files
+                .iter()
+                .map(|f| format!("file '{}'", f.replace('\\', "/").replace('\'', "'\\''")))
+                .collect();
+            fs::write(&list_file, format!("{}\r\n", list_lines.join("\r\n")))
+                .map_err(|e| format!("写入拼接列表失败：{}", e))?;
+            let args = build_copy_args(&list_file, has_any_audio, use_faststart, &progress_file, &out_path);
+            let _ = app.emit(
+                "concat-progress",
+                ConcatProgressPayload {
+                    percent: 1,
+                    message: "启动零转码无损拼接…".into(),
+                    stage: "copy".into(),
+                },
+            );
+            let c = run_ffmpeg_with_progress(
+                &app,
+                &ffmpeg,
+                &args,
+                &log_file,
+                &out_path,
+                true,
+                total_bytes,
+                total_dur,
+                &cancel_flag,
+            )?;
+            let copy_verify_err = if c == 0 && !cancel_flag.load(Ordering::Relaxed) {
+                let _ = app.emit(
+                    "concat-progress",
+                    ConcatProgressPayload {
+                        percent: 99,
+                        message: "正在校验输出文件完整性…".into(),
+                        stage: "verify".into(),
+                    },
+                );
+                verify_output(&ffmpeg, &out_path, total_dur, total_bytes, has_any_audio).err()
+            } else {
+                None
+            };
+            if c == 0 && copy_verify_err.is_none() {
+                already_verified = true;
+                used_mode = "copy".to_string();
+                c
+            } else if req.mode == "auto"
+                && c != CODE_CANCELLED
+                && !cancel_flag.load(Ordering::Relaxed)
+            {
+                let _ = fs::remove_file(&out_path);
+                let _ = app.emit(
+                    "concat-progress",
+                    ConcatProgressPayload {
+                        percent: 1,
+                        message: "无损直拷遇到流参数不兼容，自动切换重编码合并…".into(),
+                        stage: "reencode".into(),
+                    },
+                );
+                actual_copy = false;
+                let (rc, mode) = run_reencode()?;
+                used_mode = mode;
+                rc
+            } else {
+                if let Some(reason) = copy_verify_err {
+                    let _ = fs::remove_file(&out_path);
+                    let _ = fs::remove_dir_all(&job_dir);
+                    return Err(format!("文件已生成但校验失败：{}", reason));
+                }
+                used_mode = "copy".to_string();
+                c
+            }
+        } else {
+            let (rc, mode) = run_reencode()?;
+            used_mode = mode;
+            rc
         };
 
         if code == CODE_CANCELLED || cancel_flag.load(Ordering::Relaxed) {
@@ -2214,24 +2279,26 @@ pub async fn vc_concat_start(
             ));
         }
 
-        let _ = app.emit(
-            "concat-progress",
-            ConcatProgressPayload {
-                percent: 99,
-                message: "正在校验输出文件完整性…".into(),
-                stage: "verify".into(),
-            },
-        );
-        if let Err(reason) = verify_output(
-            &ffmpeg,
-            &out_path,
-            total_dur,
-            if use_copy { total_bytes } else { 0 },
-            has_any_audio,
-        ) {
-            let _ = fs::remove_file(&out_path);
-            let _ = fs::remove_dir_all(&job_dir);
-            return Err(format!("文件已生成但校验失败：{}", reason));
+        if !already_verified {
+            let _ = app.emit(
+                "concat-progress",
+                ConcatProgressPayload {
+                    percent: 99,
+                    message: "正在校验输出文件完整性…".into(),
+                    stage: "verify".into(),
+                },
+            );
+            if let Err(reason) = verify_output(
+                &ffmpeg,
+                &out_path,
+                total_dur,
+                if actual_copy { total_bytes } else { 0 },
+                has_any_audio,
+            ) {
+                let _ = fs::remove_file(&out_path);
+                let _ = fs::remove_dir_all(&job_dir);
+                return Err(format!("文件已生成但校验失败：{}", reason));
+            }
         }
 
         let size = fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);

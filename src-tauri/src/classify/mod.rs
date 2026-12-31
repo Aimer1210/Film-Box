@@ -12,7 +12,6 @@ use mosaic::{
 };
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -282,5 +281,9 @@ pub fn cmd_apply_mosaic_tag(file_name: String, label: String, mode: String) -> S
 
 #[tauri::command]
 pub fn cmd_open_folder(path: String) -> bool {
-    Command::new("explorer.exe").arg(&path).spawn().is_ok()
+    let trimmed = path.trim();
+    if trimmed.is_empty() || !Path::new(trimmed).is_dir() {
+        return false;
+    }
+    crate::system::shell_open(trimmed).ok
 }

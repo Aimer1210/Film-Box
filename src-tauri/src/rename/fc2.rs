@@ -26,6 +26,16 @@ static RE_MERGE_TAIL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[-_]合并
 /// 短编号：`fc` 后直接跟数字编号（无 PPV）
 static RE_SHORT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)fc(\d{5,10})").unwrap());
 static RE_ONE_DIGIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d$").unwrap());
+static RE_CJK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[\u{4e00}-\u{9fff}\u{3040}-\u{30ff}]").unwrap());
+
+const FC2_NON_ACTOR_TAGS: &[&str] = &[
+    "极品", "極品", "精选", "精選", "合集", "无码", "無碼", "有码", "有碼", "破解", "破解版",
+    "无码破解", "無碼破解", "流出", "无码流出", "無碼流出", "中字", "字幕", "中文字幕", "高清",
+    "超清", "原画", "原畫", "蓝光", "藍光", "收藏", "珍藏", "推荐", "推薦", "自留", "必看",
+    "合并", "合併", "完整", "完整版", "未删减", "未刪減", "无水印", "無水印", "素人", "无修",
+    "無修",
+];
 
 fn is_digit(c: char) -> bool {
     let mut buf = [0u8; 4];
@@ -106,6 +116,39 @@ pub fn code_of(new_name: &str, is_dir: bool) -> Option<String> {
     let (stem, _) = stem_ext(new_name, is_dir);
     let caps = RE_PLAIN.captures(stem)?;
     Some(caps[0].to_ascii_uppercase())
+}
+
+/// 从已规范化的名称里取出编号之后的后缀（含前导 `-`），如 `FC2-3609377-极品.mp4` → `"-极品"`
+pub fn suffix_of(name: &str, is_dir: bool) -> String {
+    let (stem, _) = stem_ext(name, is_dir);
+    match RE_PLAIN.find(stem) {
+        Some(m) => stem[m.end()..].to_string(),
+        None => String::new(),
+    }
+}
+
+/// 从 FC2 后缀里识别已有的演员名段（排除单字评价标记与常见画质/备注词）
+pub fn named_actors_in_suffix(suffix: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for raw in suffix.split('-') {
+        let seg = raw.trim();
+        if seg.is_empty() || seg.chars().count() < 2 || !RE_CJK.is_match(seg) {
+            continue;
+        }
+        if FC2_NON_ACTOR_TAGS.contains(&seg) {
+            continue;
+        }
+        if !out.iter().any(|x: &String| x == seg) {
+            out.push(seg.to_string());
+        }
+    }
+    out
+}
+
+/// FC2 后缀中是否已包含演员名
+#[allow(dead_code)]
+pub fn has_actor_suffix(suffix: &str) -> bool {
+    !named_actors_in_suffix(suffix).is_empty()
 }
 
 /// 执行后残留校验：范围内是否仍有旧格式。四类残留与扫描规则一一对应
@@ -282,4 +325,23 @@ mod tests {
         assert_eq!(make_new("hhd800.com@FC2-PPV-2681255", false), None);
     }
 
+    #[test]
+    fn suffix_and_actor_detection() {
+        assert_eq!(suffix_of("FC2-3609377-极品.mp4", false), "-极品");
+        assert_eq!(suffix_of("FC2-2681255-1.mp4", false), "-1");
+        assert_eq!(suffix_of("FC2-3174072.mp4", false), "");
+        assert_eq!(suffix_of("FC2-4785976-顶", true), "-顶");
+
+        for no_actor in ["", "-极品", "-1", "-sp1", "-顶", "-HD", "-无码", "-极品-1"] {
+            assert!(!has_actor_suffix(no_actor), "expected no actor: {}", no_actor);
+            assert!(named_actors_in_suffix(no_actor).is_empty(), "{}", no_actor);
+        }
+
+        assert!(has_actor_suffix("-らんちゃん"));
+        assert_eq!(named_actors_in_suffix("-らんちゃん"), vec!["らんちゃん"]);
+        assert_eq!(named_actors_in_suffix("-兰酱"), vec!["兰酱"]);
+        assert_eq!(named_actors_in_suffix("-兰酱-极品"), vec!["兰酱"]);
+        assert_eq!(named_actors_in_suffix("-小宵虎南-1"), vec!["小宵虎南"]);
+        assert!(has_actor_suffix("-兰酱-极品"));
+    }
 }

@@ -52,10 +52,23 @@ window.DEVBOX_TOOLS = [
     badge: '内置 FFmpeg'
   },
   {
+    id: 'video-compress',
+    name: '视频压缩',
+    subtitle: '硬件加速批量压缩与灵活输出目录',
+    desc: '参考 HandBrake 工作流设计，支持输出到指定文件夹（保留子目录结构）或源文件夹（追加后缀/安全替换/子目录），内置 QSV AV1/HEVC/H.264 多任务并发压缩与体积对比。',
+    category: 'media',
+    categoryName: '影音处理',
+    icon: '🗜',
+    accent: 'linear-gradient(145deg, #007aff, #5856d6)',
+    entry: './tools/video-compress/index.html',
+    tags: ['压缩', 'AV1', 'HEVC', 'H.264', 'QSV', 'HandBrake', 'FFmpeg', '批量'],
+    badge: 'QSV 硬件加速'
+  },
+  {
     id: 'video-rename',
     name: '视频命名',
     subtitle: 'JAV / FC2 番号规范化批量改名',
-    desc: '先扫描预览再执行：统一 FC2 编号与 JAV 番号格式，去下载站前缀、剥离版本标记，复用 JavBus 在线补演员并与本地译名库联动，支持行内改名、冲突校验与安全改名护栏。',
+    desc: '先扫描预览再执行：统一 FC2 编号与 JAV 番号格式，去下载站前缀、剥离版本标记，支持 JavBus（JAV）与 JavDB（FC2）双源在线补演员并与本地译名库联动，支持行内改名、冲突校验与安全改名护栏。',
     category: 'file',
     categoryName: '文件整理',
     icon: '✏️',

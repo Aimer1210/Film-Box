@@ -1,6 +1,15 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+static MIGRATE_ONCE: OnceLock<()> = OnceLock::new();
+const LEGACY_DATA_FILES: &[&str] = &[
+    "config.json",
+    "mosaic_cache.json",
+    "concat_config.json",
+    "concat_history.json",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,13 +85,50 @@ impl Default for AppConfig {
     }
 }
 
-pub fn app_data_dir() -> PathBuf {
+fn legacy_videocat_dir() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA") {
-        let dir = PathBuf::from(appdata).join("videocat-tauri");
-        let _ = fs::create_dir_all(&dir);
-        return dir;
+        if !appdata.trim().is_empty() {
+            return PathBuf::from(appdata).join("videocat-tauri");
+        }
     }
-    let dir = std::env::temp_dir().join("videocat-tauri");
+    std::env::temp_dir().join("videocat-tauri")
+}
+
+pub(crate) fn migrate_legacy_videocat_dir(legacy_dir: &Path, new_dir: &Path) {
+    if !legacy_dir.is_dir() || legacy_dir == new_dir {
+        return;
+    }
+    let _ = fs::create_dir_all(new_dir);
+    for name in LEGACY_DATA_FILES {
+        let src = legacy_dir.join(name);
+        let dst = new_dir.join(name);
+        if src.is_file() && !dst.exists() {
+            let _ = fs::copy(&src, &dst);
+        }
+    }
+    let legacy_logs = legacy_dir.join("concat_logs");
+    let new_logs = new_dir.join("concat_logs");
+    if legacy_logs.is_dir() && !new_logs.exists() {
+        if fs::create_dir_all(&new_logs).is_ok() {
+            if let Ok(rd) = fs::read_dir(&legacy_logs) {
+                for entry in rd.flatten() {
+                    let p = entry.path();
+                    if p.is_file() {
+                        if let Some(fname) = p.file_name() {
+                            let _ = fs::copy(&p, new_logs.join(fname));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn app_data_dir() -> PathBuf {
+    let dir = crate::config::data_dir().join("videocat");
+    MIGRATE_ONCE.get_or_init(|| {
+        migrate_legacy_videocat_dir(&legacy_videocat_dir(), &dir);
+    });
     let _ = fs::create_dir_all(&dir);
     dir
 }
@@ -103,4 +149,42 @@ pub fn load_config() -> AppConfig {
 
 pub fn save_config(cfg: &AppConfig) -> Result<(), String> {
     crate::storage::write_json_atomic(&config_path(), cfg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_migrate_legacy_videocat_dir_preserves_existing() {
+        let base = std::env::temp_dir().join(format!("filmbox_migrate_vc_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let legacy = base.join("legacy");
+        let target = base.join("new");
+        fs::create_dir_all(legacy.join("concat_logs")).unwrap();
+        fs::create_dir_all(&target).unwrap();
+
+        fs::write(legacy.join("config.json"), r#"{"srcDir":"old"}"#).unwrap();
+        fs::write(legacy.join("mosaic_cache.json"), r#"{"a":1}"#).unwrap();
+        fs::write(legacy.join("concat_logs").join("e1.log"), "err").unwrap();
+        // 新目录已存在同名 config.json，迁移不应覆盖它
+        fs::write(target.join("config.json"), r#"{"srcDir":"keep"}"#).unwrap();
+
+        migrate_legacy_videocat_dir(&legacy, &target);
+
+        assert_eq!(
+            fs::read_to_string(target.join("config.json")).unwrap(),
+            r#"{"srcDir":"keep"}"#
+        );
+        assert_eq!(
+            fs::read_to_string(target.join("mosaic_cache.json")).unwrap(),
+            r#"{"a":1}"#
+        );
+        assert_eq!(
+            fs::read_to_string(target.join("concat_logs").join("e1.log")).unwrap(),
+            "err"
+        );
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }
