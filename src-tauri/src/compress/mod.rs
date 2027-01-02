@@ -1356,7 +1356,11 @@ fn compute_scaled_dimensions(src_w: u32, src_h: u32, max_long: u32, max_short: u
     (out_w, out_h)
 }
 
-fn can_use_qsv_hwdec(item: &CompressProbeItem, settings: &CompressSettings) -> bool {
+fn can_use_hwdec(accel: &str, item: &CompressProbeItem, settings: &CompressSettings) -> bool {
+    if !matches!(norm_accel(accel), "qsv" | "nvenc") {
+        return false;
+    }
+
     if !settings.extra_args.trim().is_empty() {
         let has_conflict_arg = split_extra_args(&settings.extra_args).iter().any(|tok| {
             let low = tok.to_ascii_lowercase();
@@ -1390,6 +1394,11 @@ fn can_use_qsv_hwdec(item: &CompressProbeItem, settings: &CompressSettings) -> b
     }
 }
 
+#[cfg(test)]
+fn can_use_qsv_hwdec(item: &CompressProbeItem, settings: &CompressSettings) -> bool {
+    can_use_hwdec("qsv", item, settings)
+}
+
 pub fn build_compress_args(
     src_path: &Path,
     item: &CompressProbeItem,
@@ -1398,7 +1407,7 @@ pub fn build_compress_args(
     has_svtav1: bool,
     tmp_out: &Path,
 ) -> Vec<String> {
-    let use_qsv_hwdec = norm_accel(resolved_accel) == "qsv" && can_use_qsv_hwdec(item, settings);
+    let use_hwdec = can_use_hwdec(resolved_accel, item, settings);
     build_compress_args_with_hwdec(
         src_path,
         item,
@@ -1406,7 +1415,7 @@ pub fn build_compress_args(
         resolved_accel,
         has_svtav1,
         tmp_out,
-        use_qsv_hwdec,
+        use_hwdec,
     )
 }
 
@@ -1417,7 +1426,7 @@ pub fn build_compress_args_with_hwdec(
     resolved_accel: &str,
     has_svtav1: bool,
     tmp_out: &Path,
-    use_qsv_hwdec: bool,
+    use_hwdec: bool,
 ) -> Vec<String> {
     let codec = norm_codec(&settings.codec);
     let accel = norm_accel(resolved_accel);
@@ -1437,7 +1446,8 @@ pub fn build_compress_args_with_hwdec(
         (_, false) => "yuv420p",
     };
 
-    let qsv_hwdec = accel == "qsv" && use_qsv_hwdec;
+    let qsv_hwdec = accel == "qsv" && use_hwdec;
+    let cuda_hwdec = accel == "nvenc" && use_hwdec;
     let mut args = vec![
         "-hide_banner".into(),
         "-loglevel".into(),
@@ -1450,6 +1460,14 @@ pub fn build_compress_args_with_hwdec(
             "qsv".into(),
             "-hwaccel_output_format".into(),
             "qsv".into(),
+        ]);
+    } else if cuda_hwdec {
+        // 全 GPU 管线：NVDEC 硬解直接输出 CUDA 显存帧，避免回传 CPU 内存
+        args.extend([
+            "-hwaccel".into(),
+            "cuda".into(),
+            "-hwaccel_output_format".into(),
+            "cuda".into(),
         ]);
     }
     args.extend([
@@ -1480,6 +1498,26 @@ pub fn build_compress_args_with_hwdec(
         }
         vpp_opts.push(format!("format={}", target_pix_fmt));
         args.extend(["-vf".into(), format!("vpp_qsv={}", vpp_opts.join(":"))]);
+    } else if cuda_hwdec {
+        let cuda_pix_fmt = if use_10bit { "p010le" } else { "nv12" };
+        let mut scale_opts = Vec::new();
+        if let Some((max_long, max_short)) = target_resolution_bounds(&settings.max_resolution) {
+            let needs_scale = item.width == 0
+                || item.height == 0
+                || item.width.max(item.height) > max_long
+                || item.width.min(item.height) > max_short;
+            if needs_scale && item.width > 0 && item.height > 0 {
+                let (w, h) = compute_scaled_dimensions(item.width, item.height, max_long, max_short);
+                scale_opts.push(format!("w={}:h={}", w, h));
+                scale_opts.push(format!("format={}", cuda_pix_fmt));
+                scale_opts.push("interp_algo=lanczos".into());
+            } else {
+                scale_opts.push(format!("format={}", cuda_pix_fmt));
+            }
+        } else {
+            scale_opts.push(format!("format={}", cuda_pix_fmt));
+        }
+        args.extend(["-vf".into(), format!("scale_cuda={}", scale_opts.join(":"))]);
     } else {
         let mut vf_parts: Vec<String> = Vec::new();
         if let Some((max_long, max_short)) = target_resolution_bounds(&settings.max_resolution) {
@@ -1537,6 +1575,8 @@ pub fn build_compress_args_with_hwdec(
                 "vbr".into(),
                 "-cq".into(),
                 q_str,
+                "-b:v".into(),
+                "0".into(),
             ]);
         }
         "amf" => {
@@ -2258,22 +2298,40 @@ fn builtin_presets() -> Vec<CompressPreset> {
             extra_args: String::new(),
         },
         CompressPreset {
-            id: "builtin-qsv-h264".into(),
-            name: "QSV H.264（高兼容 · 质量 23）".into(),
-            description: "最大设备兼容性，适合老旧播放器、电视或社交分享".into(),
+            id: "builtin-nvenc-av1".into(),
+            name: "NVIDIA NVENC AV1（RTX 40/50 推荐 · CQ 28）".into(),
+            description: "对标 Arc QSV AV1 主力预设：全 GPU CUDA 硬解 + av1_nvenc、p6 画质优先、CQ 28、MP4 + faststart、AAC 直通/160k".into(),
             builtin: true,
-            codec: "h264".into(),
-            hw_accel: "qsv".into(),
-            quality: 23,
-            speed_preset: "balanced".into(),
+            codec: "av1".into(),
+            hw_accel: "nvenc".into(),
+            quality: 28,
+            speed_preset: "quality".into(),
             bit_depth: 8,
             max_resolution: "source".into(),
             max_fps: 0,
             audio_mode: "aac_copy_or_160".into(),
             container: "mp4".into(),
             faststart: true,
-            low_power: true,
-            extra_args: String::new(),
+            low_power: false,
+            extra_args: "-spatial-aq 1".into(),
+        },
+        CompressPreset {
+            id: "builtin-nvenc-hevc".into(),
+            name: "NVIDIA NVENC HEVC (RTX 20/30/40 · CQ 26)".into(),
+            description: "全 GPU CUDA 硬解 + hevc_nvenc、p6 画质优先、CQ 26、hvc1 标签，不支持 AV1 硬编的 N 卡主力预设".into(),
+            builtin: true,
+            codec: "hevc".into(),
+            hw_accel: "nvenc".into(),
+            quality: 26,
+            speed_preset: "quality".into(),
+            bit_depth: 8,
+            max_resolution: "source".into(),
+            max_fps: 0,
+            audio_mode: "aac_copy_or_160".into(),
+            container: "mp4".into(),
+            faststart: true,
+            low_power: false,
+            extra_args: "-spatial-aq 1".into(),
         },
         CompressPreset {
             id: "builtin-small-av1".into(),
@@ -2502,7 +2560,7 @@ fn process_one_item(
         let _ = fs::remove_file(&cpu_log_file);
     };
 
-    let try_qsv_hwdec = chosen_accel == "qsv" && can_use_qsv_hwdec(item, settings);
+    let try_hwdec = can_use_hwdec(chosen_accel, item, settings);
     let args = build_compress_args_with_hwdec(
         &src_path,
         item,
@@ -2510,7 +2568,7 @@ fn process_one_item(
         chosen_accel,
         has_svtav1,
         &tmp_path,
-        try_qsv_hwdec,
+        try_hwdec,
     );
     let mut exit_code = match run_single_ffmpeg(
         app,
@@ -2530,8 +2588,8 @@ fn process_one_item(
         }
     };
 
-    // 若 QSV 全 GPU 硬件解码失败且未被取消，先回退到「CPU 解码 + QSV 硬编」重试一次
-    if try_qsv_hwdec
+    // 若全 GPU 硬件解码失败且未被取消，先回退到「CPU 解码 + GPU 硬编」重试一次
+    if try_hwdec
         && exit_code != CODE_CANCELLED
         && exit_code != 0
         && !cancel_all.load(Ordering::Relaxed)
@@ -2539,6 +2597,7 @@ fn process_one_item(
     {
         let hwdec_raw = fs::read_to_string(&log_file).unwrap_or_default();
         let _ = fs::remove_file(&tmp_path);
+        let accel_label = chosen_accel.to_ascii_uppercase();
         let _ = app.emit(
             "compress-progress",
             CompressProgressPayload {
@@ -2549,7 +2608,10 @@ fn process_one_item(
                 speed: String::new(),
                 eta_secs: None,
                 stage: "prepare".into(),
-                message: "QSV 硬件解码不兼容，自动切换 CPU 解码 + GPU 硬编重试…".into(),
+                message: format!(
+                    "{} 硬件解码不兼容，自动切换 CPU 解码 + GPU 硬编重试…",
+                    accel_label
+                ),
             },
         );
         let swdec_args = build_compress_args_with_hwdec(
@@ -2581,7 +2643,8 @@ fn process_one_item(
         if exit_code != 0 && exit_code != CODE_CANCELLED {
             let swdec_raw = fs::read_to_string(&hw_swdec_log_file).unwrap_or_default();
             let merged_hw_log = format!(
-                "=== QSV 全硬件管线阶段 ({}) 失败 ===\n{}\n\n=== CPU 解码 + GPU 硬编阶段 ({}) 失败，退出码 {} ===\n{}\n",
+                "=== {} 全硬件管线阶段 ({}) 失败 ===\n{}\n\n=== CPU 解码 + GPU 硬编阶段 ({}) 失败，退出码 {} ===\n{}\n",
+                accel_label,
                 hw_encoder,
                 hwdec_raw.trim(),
                 hw_encoder,
@@ -3748,5 +3811,111 @@ mod tests {
         assert_eq!(compute_scaled_dimensions(2160, 3840, 1920, 1080), (1080, 1920));
         assert_eq!(compute_scaled_dimensions(2560, 1079, 1920, 1080), (1920, 808));
         assert_eq!(compute_scaled_dimensions(1280, 720, 1920, 1080), (1280, 720));
+    }
+
+    #[test]
+    fn test_build_compress_args_nvenc_full_gpu_and_fallback() {
+        let out = Path::new(r"H:\Compressed\nv_demo.tmp.mp4");
+        let mut item = sample_item(r"H:\ToCompress\MIDE-974.mp4", None);
+        item.codec = "hevc".into();
+        item.pix_fmt = "yuv420p10le".into();
+
+        // 1) NVENC AV1 8bit（对标 Arc QSV AV1）：CUDA 全 GPU 管线 + scale_cuda=format=nv12 + -b:v 0 + -spatial-aq 1
+        let mut s = CompressSettings::default();
+        s.codec = "av1".into();
+        s.hw_accel = "nvenc".into();
+        s.quality = 28;
+        s.speed_preset = "quality".into();
+        s.bit_depth = 8;
+        s.low_power = false;
+        s.extra_args = "-spatial-aq 1".into();
+
+        let nv_av1_args = build_compress_args(Path::new(&item.file), &item, &s, "nvenc", false, out);
+        assert!(nv_av1_args.windows(2).any(|w| w == ["-hwaccel", "cuda"]));
+        assert!(nv_av1_args
+            .windows(2)
+            .any(|w| w == ["-hwaccel_output_format", "cuda"]));
+        assert!(nv_av1_args
+            .windows(2)
+            .any(|w| w == ["-vf", "scale_cuda=format=nv12"]));
+        assert!(!nv_av1_args.iter().any(|a| a == "-pix_fmt"));
+        assert!(nv_av1_args.windows(2).any(|w| w == ["-c:v", "av1_nvenc"]));
+        assert!(nv_av1_args.windows(2).any(|w| w == ["-preset", "p6"]));
+        assert!(nv_av1_args.windows(2).any(|w| w == ["-rc", "vbr"]));
+        assert!(nv_av1_args.windows(2).any(|w| w == ["-cq", "28"]));
+        assert!(nv_av1_args.windows(2).any(|w| w == ["-b:v", "0"]));
+        assert!(nv_av1_args.windows(2).any(|w| w == ["-spatial-aq", "1"]));
+
+        // 2) NVENC HEVC 4K 10bit 缩放至 1080p：scale_cuda 缩放 + p010le + hvc1
+        let mut item_4k = sample_item(r"H:\4k_nv.mkv", None);
+        item_4k.codec = "hevc".into();
+        item_4k.pix_fmt = "yuv420p10le".into();
+        item_4k.width = 3840;
+        item_4k.height = 2160;
+        s.codec = "hevc".into();
+        s.bit_depth = 10;
+        s.max_resolution = "1080".into();
+
+        let nv_hevc_args =
+            build_compress_args(Path::new(&item_4k.file), &item_4k, &s, "nvenc", false, out);
+        assert!(nv_hevc_args.windows(2).any(|w| w == ["-c:v", "hevc_nvenc"]));
+        assert!(nv_hevc_args.windows(2).any(|w| w == ["-tag:v", "hvc1"]));
+        assert!(nv_hevc_args.windows(2).any(|w| {
+            w == ["-vf", "scale_cuda=w=1920:h=1080:format=p010le:interp_algo=lanczos"]
+        }));
+
+        // 3) 关闭 CUDA hwdec 时走 CPU 解码 + NVENC 硬编回退路径
+        s.bit_depth = 8;
+        s.max_resolution = "source".into();
+        let nv_swdec_args = build_compress_args_with_hwdec(
+            Path::new(&item.file),
+            &item,
+            &s,
+            "nvenc",
+            false,
+            out,
+            false,
+        );
+        assert!(!nv_swdec_args.iter().any(|a| a == "-hwaccel"));
+        assert!(nv_swdec_args.windows(2).any(|w| w == ["-pix_fmt", "yuv420p"]));
+        assert!(nv_swdec_args.windows(2).any(|w| w == ["-c:v", "hevc_nvenc"]));
+
+        s.max_resolution = "1080".into();
+        let nv_swdec_scale = build_compress_args_with_hwdec(
+            Path::new(&item_4k.file),
+            &item_4k,
+            &s,
+            "nvenc",
+            false,
+            out,
+            false,
+        );
+        assert!(!nv_swdec_scale.iter().any(|a| a == "-hwaccel"));
+        assert!(nv_swdec_scale
+            .windows(2)
+            .any(|w| w[0] == "-vf" && w[1].contains("scale=") && w[1].contains("format=yuv420p")));
+
+        // 4) can_use_hwdec 对 NVENC / CPU / 冲突参数的判定
+        s.max_resolution = "source".into();
+        assert!(can_use_hwdec("nvenc", &item, &s));
+        assert!(!can_use_hwdec("cpu", &item, &s));
+        let mut s_conflict = s.clone();
+        s_conflict.extra_args = "-vf eq=contrast=1.1".into();
+        assert!(!can_use_hwdec("nvenc", &item, &s_conflict));
+
+        let mut bad_item = item.clone();
+        bad_item.codec = "h264".into();
+        bad_item.pix_fmt = "yuv420p10le".into();
+        assert!(!can_use_hwdec("nvenc", &bad_item, &s));
+
+        // 5) 每个显卡平台（QSV / NVENC）均保留 AV1 + HEVC 两套主力预设
+        let presets = builtin_presets();
+        let ids: Vec<&str> = presets.iter().map(|p| p.id.as_str()).collect();
+        assert!(ids.contains(&"builtin-qsv-av1"));
+        assert!(ids.contains(&"builtin-qsv-hevc"));
+        assert!(ids.contains(&"builtin-nvenc-av1"));
+        assert!(ids.contains(&"builtin-nvenc-hevc"));
+        assert!(!ids.contains(&"builtin-qsv-h264"));
+        assert!(!ids.contains(&"builtin-nvenc-h264"));
     }
 }
