@@ -1,7 +1,9 @@
 use encoding_rs::GBK;
 use rand::Rng;
 use regex::Regex;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, COOKIE, USER_AGENT};
+use reqwest::header::{
+    HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, CONTENT_TYPE, COOKIE, USER_AGENT,
+};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -382,6 +384,179 @@ impl HttpClient {
         Err(HttpError::new("ERROR", "请求失败"))
     }
 
+    fn build_common_headers(
+        accept: &'static str,
+        same_origin_ref: bool,
+        is_cors: bool,
+        cookie: Option<&str>,
+        extra_headers: &[(String, String)],
+    ) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(USER_AGENT, HeaderValue::from_static(UA));
+        headers.insert(ACCEPT, HeaderValue::from_static(accept));
+        headers.insert(
+            ACCEPT_LANGUAGE,
+            HeaderValue::from_static("zh-CN,zh;q=0.9,en;q=0.8"),
+        );
+        headers.insert(
+            HeaderName::from_static("sec-ch-ua"),
+            HeaderValue::from_static(
+                "\"Chromium\";v=\"135\", \"Not-A.Brand\";v=\"8\", \"Google Chrome\";v=\"135\"",
+            ),
+        );
+        headers.insert(
+            HeaderName::from_static("sec-ch-ua-mobile"),
+            HeaderValue::from_static("?0"),
+        );
+        headers.insert(
+            HeaderName::from_static("sec-ch-ua-platform"),
+            HeaderValue::from_static("\"Windows\""),
+        );
+        headers.insert(
+            HeaderName::from_static("sec-fetch-site"),
+            HeaderValue::from_static(if same_origin_ref {
+                "same-origin"
+            } else {
+                "none"
+            }),
+        );
+        headers.insert(
+            HeaderName::from_static("sec-fetch-mode"),
+            HeaderValue::from_static(if is_cors { "cors" } else { "navigate" }),
+        );
+        headers.insert(
+            HeaderName::from_static("sec-fetch-dest"),
+            HeaderValue::from_static(if is_cors { "empty" } else { "document" }),
+        );
+        if !is_cors {
+            headers.insert(
+                HeaderName::from_static("upgrade-insecure-requests"),
+                HeaderValue::from_static("1"),
+            );
+        }
+        if let Some(ck) = cookie {
+            if !ck.is_empty() {
+                if let Ok(v) = HeaderValue::from_str(ck) {
+                    headers.insert(COOKIE, v);
+                }
+            }
+        }
+        for (k, v) in extra_headers {
+            let lower_k = k.to_ascii_lowercase();
+            if let (Ok(hn), Ok(hv)) = (
+                HeaderName::from_bytes(lower_k.as_bytes()),
+                HeaderValue::from_str(v),
+            ) {
+                headers.insert(hn, hv);
+            }
+        }
+        headers
+    }
+
+    async fn read_response(
+        &self,
+        mut resp: reqwest::Response,
+        timeout_ms: u64,
+    ) -> Result<HttpResponse, HttpError> {
+        let status = resp.status().as_u16();
+        let mut hmap = HashMap::new();
+        for (k, v) in resp.headers() {
+            if let Ok(s) = v.to_str() {
+                hmap.insert(k.as_str().to_ascii_lowercase(), s.to_string());
+            }
+        }
+
+        if resp
+            .content_length()
+            .map(|len| len > MAX_HTTP_BODY_BYTES as u64)
+            .unwrap_or(false)
+        {
+            return Err(HttpError::new(
+                "TOO_LARGE",
+                "响应内容超过 10 MB 上限，已中止读取",
+            ));
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| self.map_err(e, timeout_ms))?
+        {
+            if body.len().saturating_add(chunk.len()) > MAX_HTTP_BODY_BYTES {
+                return Err(HttpError::new(
+                    "TOO_LARGE",
+                    "响应内容超过 10 MB 上限，已中止读取",
+                ));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(HttpResponse {
+            status,
+            headers: hmap,
+            body,
+        })
+    }
+
+    pub async fn post_json(
+        &self,
+        url: &str,
+        body: &str,
+        cookie: Option<&str>,
+        extra_headers: &[(&str, &str)],
+        timeout_ms: u64,
+    ) -> Result<HttpResponse, HttpError> {
+        if self.is_cancelled() {
+            return Err(HttpError::new("ABORTED", "已取消"));
+        }
+
+        let client = self.client.clone();
+        let target_url = url.to_string();
+        let body_owned = body.to_string();
+        let cookie_owned = cookie.map(|s| s.to_string());
+        let extra_owned: Vec<(String, String)> = extra_headers
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let self_clone = self.clone();
+
+        let fut = async move {
+            let mut headers = Self::build_common_headers(
+                "application/json, */*",
+                true,
+                true,
+                cookie_owned.as_deref(),
+                &extra_owned,
+            );
+            headers
+                .entry(CONTENT_TYPE)
+                .or_insert_with(|| HeaderValue::from_static("application/json"));
+
+            let resp = client
+                .post(&target_url)
+                .headers(headers)
+                .body(body_owned)
+                .timeout(Duration::from_millis(timeout_ms))
+                .send()
+                .await
+                .map_err(|e| self_clone.map_err(e, timeout_ms))?;
+
+            self_clone.read_response(resp, timeout_ms).await
+        };
+
+        let cancelled = self.cancelled.clone();
+        tokio::select! {
+            res = fut => res,
+            _ = async move {
+                loop {
+                    if cancelled.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(80)).await;
+                }
+            } => Err(HttpError::new("ABORTED", "已取消")),
+        }
+    }
+
     async fn get_once(
         &self,
         url: &str,
@@ -427,70 +602,13 @@ impl HttpClient {
                     _ => false,
                 };
 
-                let mut headers = HeaderMap::new();
-                headers.insert(USER_AGENT, HeaderValue::from_static(UA));
-                headers.insert(
-                    ACCEPT,
-                    HeaderValue::from_static(
-                        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                    ),
+                let headers = Self::build_common_headers(
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    same_origin_ref,
+                    is_xhr,
+                    cookie_owned.as_deref(),
+                    &extra_owned,
                 );
-                headers.insert(
-                    ACCEPT_LANGUAGE,
-                    HeaderValue::from_static("zh-CN,zh;q=0.9,en;q=0.8"),
-                );
-                headers.insert(
-                    HeaderName::from_static("sec-ch-ua"),
-                    HeaderValue::from_static(
-                        "\"Chromium\";v=\"135\", \"Not-A.Brand\";v=\"8\", \"Google Chrome\";v=\"135\"",
-                    ),
-                );
-                headers.insert(
-                    HeaderName::from_static("sec-ch-ua-mobile"),
-                    HeaderValue::from_static("?0"),
-                );
-                headers.insert(
-                    HeaderName::from_static("sec-ch-ua-platform"),
-                    HeaderValue::from_static("\"Windows\""),
-                );
-                headers.insert(
-                    HeaderName::from_static("sec-fetch-site"),
-                    HeaderValue::from_static(if same_origin_ref {
-                        "same-origin"
-                    } else {
-                        "none"
-                    }),
-                );
-                headers.insert(
-                    HeaderName::from_static("sec-fetch-mode"),
-                    HeaderValue::from_static(if is_xhr { "cors" } else { "navigate" }),
-                );
-                headers.insert(
-                    HeaderName::from_static("sec-fetch-dest"),
-                    HeaderValue::from_static(if is_xhr { "empty" } else { "document" }),
-                );
-                if !is_xhr {
-                    headers.insert(
-                        HeaderName::from_static("upgrade-insecure-requests"),
-                        HeaderValue::from_static("1"),
-                    );
-                }
-                if let Some(ref ck) = cookie_owned {
-                    if !ck.is_empty() {
-                        if let Ok(v) = HeaderValue::from_str(ck) {
-                            headers.insert(COOKIE, v);
-                        }
-                    }
-                }
-                for (k, v) in &extra_owned {
-                    let lower_k = k.to_ascii_lowercase();
-                    if let (Ok(hn), Ok(hv)) = (
-                        HeaderName::from_bytes(lower_k.as_bytes()),
-                        HeaderValue::from_str(v),
-                    ) {
-                        headers.insert(hn, hv);
-                    }
-                }
 
                 let resp = client
                     .get(&current_url)
@@ -501,15 +619,9 @@ impl HttpClient {
                     .map_err(|e| self_clone.map_err(e, timeout_ms))?;
 
                 let status = resp.status().as_u16();
-                let mut hmap = HashMap::new();
-                for (k, v) in resp.headers() {
-                    if let Ok(s) = v.to_str() {
-                        hmap.insert(k.as_str().to_ascii_lowercase(), s.to_string());
-                    }
-                }
-
                 if hop < MAX_REDIRECTS {
-                    if let Some(loc) = hmap.get("location") {
+                    if let Some(loc) = resp.headers().get("location").and_then(|v| v.to_str().ok())
+                    {
                         if let Some(next_url) = safe_redirect_target(&current_url, status, loc) {
                             current_url = next_url;
                             continue;
@@ -517,36 +629,7 @@ impl HttpClient {
                     }
                 }
 
-                if resp
-                    .content_length()
-                    .map(|len| len > MAX_HTTP_BODY_BYTES as u64)
-                    .unwrap_or(false)
-                {
-                    return Err(HttpError::new(
-                        "TOO_LARGE",
-                        "响应内容超过 10 MB 上限，已中止读取",
-                    ));
-                }
-                let mut body = Vec::new();
-                let mut resp = resp;
-                while let Some(chunk) = resp
-                    .chunk()
-                    .await
-                    .map_err(|e| self_clone.map_err(e, timeout_ms))?
-                {
-                    if body.len().saturating_add(chunk.len()) > MAX_HTTP_BODY_BYTES {
-                        return Err(HttpError::new(
-                            "TOO_LARGE",
-                            "响应内容超过 10 MB 上限，已中止读取",
-                        ));
-                    }
-                    body.extend_from_slice(&chunk);
-                }
-                return Ok(HttpResponse {
-                    status,
-                    headers: hmap,
-                    body,
-                });
+                return self_clone.read_response(resp, timeout_ms).await;
             }
             Err(HttpError::new("ERROR", "重定向次数过多"))
         };

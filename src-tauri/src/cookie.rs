@@ -137,29 +137,68 @@ pub fn extract_javbus_cookie(text: &str) -> CookieExtractResult {
     }
 }
 
+fn is_tracking_cookie(name_lower: &str) -> bool {
+    name_lower == "_ga"
+        || name_lower.starts_with("_ga_")
+        || name_lower == "_gid"
+        || name_lower.starts_with("_gat")
+        || name_lower == "_fbp"
+        || name_lower.starts_with("_ym_")
+}
+
 pub fn extract_ltxlib_cookie(text: &str) -> CookieExtractResult {
     let list = match read_cookie_input(text) {
         Ok(v) => v,
         Err(reason) => return CookieExtractResult::fail(reason),
     };
-    let total = list.len();
-    let pass: Vec<String> = list
-        .into_iter()
-        .filter(|p| p.to_ascii_lowercase().starts_with("ltx_pass="))
-        .collect();
-    if pass.is_empty() {
+    let mut kept: Vec<(String, String)> = Vec::new();
+    let mut dropped = 0usize;
+    let mut has_pass = false;
+
+    for raw_pair in list {
+        let Some((raw_k, raw_v)) = raw_pair.split_once('=') else {
+            dropped += 1;
+            continue;
+        };
+        let k = raw_k.trim();
+        let v = raw_v.trim();
+        if k.is_empty() {
+            dropped += 1;
+            continue;
+        }
+        let name_lower = k.to_ascii_lowercase();
+        if is_tracking_cookie(&name_lower) {
+            dropped += 1;
+            continue;
+        }
+        if name_lower == "ltx_pass" && !v.is_empty() {
+            has_pass = true;
+        }
+        let clean_pair = format!("{}={}", k, v);
+        if let Some(pos) = kept.iter().position(|(prev_k, _)| prev_k == &name_lower) {
+            kept.remove(pos);
+            dropped += 1;
+        }
+        kept.push((name_lower, clean_pair));
+    }
+
+    if !has_pass {
         return CookieExtractResult::fail(
             "这串 cookie 里没有 ltx_pass：它是通过人机验证之后才会有的。先在网页上过一次人机验证，再重新复制",
         );
     }
-    let last = pass.last().unwrap();
-    let val = last["ltx_pass=".len()..].trim();
-    let prefix: String = val.chars().take(4).collect();
+
+    let pairs: Vec<String> = kept.into_iter().map(|(_, p)| p).collect();
+    let preview = pairs
+        .iter()
+        .map(|p| mask_pair(p))
+        .collect::<Vec<_>>()
+        .join("; ");
     CookieExtractResult {
         ok: true,
-        cookie: format!("ltx_pass={}", val),
-        preview: format!("ltx_pass={}…", prefix),
-        dropped: total.saturating_sub(pass.len()),
+        cookie: pairs.join("; "),
+        preview,
+        dropped,
         has_session: true,
         reason: String::new(),
     }
@@ -246,12 +285,23 @@ mod tests {
 
     #[test]
     fn test_extract_ltxlib() {
-        let curl = r#"curl "https://ltxlib.dpdns.org/" -b "ltx_crypto=111; cf_clearance=222; ltx_pass=PassVALUE999""#;
+        let curl = r#"curl "https://ltxlib.dpdns.org/" -b "_ga=GA1.1.999; _gid=GID123; cf_clearance=222222; ltx_session=SessTokenABC; ltx_pass=PassVALUE999""#;
         let r = extract_for("ltxlib", curl);
         assert!(r.ok);
+        assert!(r.has_session);
         assert_eq!(r.dropped, 2);
-        assert_eq!(r.cookie, "ltx_pass=PassVALUE999");
-        assert_eq!(r.preview, "ltx_pass=Pass…");
+        assert_eq!(
+            r.cookie,
+            "cf_clearance=222222; ltx_session=SessTokenABC; ltx_pass=PassVALUE999"
+        );
+        assert_eq!(
+            r.preview,
+            "cf_clearance=2222…; ltx_session=Sess…; ltx_pass=Pass…"
+        );
+
+        let missing = r#"curl "https://ltxlib.dpdns.org/" -b "_ga=111; ltx_session=SessTokenABC""#;
+        let r_missing = extract_for("ltxlib", missing);
+        assert!(!r_missing.ok);
     }
 
     #[test]

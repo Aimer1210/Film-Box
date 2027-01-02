@@ -1,11 +1,12 @@
 use crate::config::{load_config, push_recent, source_cookie, SourceConfig};
 use crate::http::{detect_system_proxy, HttpClient, ProxyInfo};
+use crate::ltxlib_crypto::{claim_ltx_resources, link_cache_key, LtxClaimError, LtxClaimReq};
 use crate::parse::{
     cf_challenge, extract_fc2_digits, is_javdb_login_page, is_verify_response, link_key,
-    ltx_resources, ltx_row, missav_urls_for_code, norm_code, normalize_fc2_code,
-    parse_cilisousuo_detail, parse_cilisousuo_list, parse_html_title, parse_javbus_magnets,
-    parse_javbus_movie, parse_javbus_search, parse_javdb_magnets, parse_javdb_search,
-    parse_ltx_movie, sort_by_mode, CiliListItem, ResultRow,
+    ltx_resource_stubs, ltx_row, ltx_stub_to_resource, missav_urls_for_code, norm_code,
+    normalize_fc2_code, parse_cilisousuo_detail, parse_cilisousuo_list, parse_html_title,
+    parse_javbus_magnets, parse_javbus_movie, parse_javbus_search, parse_javdb_magnets,
+    parse_javdb_search, parse_ltx_movie, sort_by_mode, CiliListItem, LtxResource, ResultRow,
 };
 use rand::Rng;
 use serde::Serialize;
@@ -1523,6 +1524,7 @@ async fn run_ltxlib(
 
     let mut last_err = String::from("未知错误");
     let mut item: Option<serde_json::Value> = None;
+    let mut matched_base: Option<String> = None;
 
     for b in urls {
         let url = format!("{}/movie/{}", b, urlencoding::encode(code));
@@ -1594,6 +1596,7 @@ async fn run_ltxlib(
                     last_err = "页面里没有这部影片的数据（站点结构可能变了）".to_string();
                     continue;
                 }
+                matched_base = Some(b.clone());
                 item = p.item;
                 break;
             }
@@ -1604,7 +1607,7 @@ async fn run_ltxlib(
     if session.cancelled.load(Ordering::Relaxed) {
         return;
     }
-    let Some(item) = item else {
+    let (Some(item), Some(base)) = (item, matched_base) else {
         let reason = if !via_proxy {
             format!("{}（这个站点需要开启代理）", last_err)
         } else {
@@ -1625,6 +1628,70 @@ async fn run_ltxlib(
         return;
     };
 
+    let movie_code = item
+        .get("code")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| code.trim().to_ascii_uppercase());
+
+    let stubs = ltx_resource_stubs(&item);
+    let claim_reqs: Vec<LtxClaimReq> = stubs
+        .iter()
+        .filter(|s| s.link.is_empty() && !s.pending)
+        .map(|s| LtxClaimReq {
+            code: movie_code.clone(),
+            resource_id: s.id.clone(),
+        })
+        .collect();
+
+    let mut claimed: HashMap<String, String> = HashMap::new();
+    if !claim_reqs.is_empty() {
+        let claim_url = format!("{}/api/resources/claim", base.trim_end_matches('/'));
+        let claim_cookie = cookie_for(&base, &claim_url, &cookie);
+        match claim_ltx_resources(http, &base, claim_cookie, &claim_reqs).await {
+            Ok(map) => claimed = map,
+            Err(LtxClaimError::AuthRequired) => {
+                emit_state(
+                    app,
+                    search_id,
+                    code,
+                    "ltxlib",
+                    SourceStatePatch {
+                        status: Some("failed".to_string()),
+                        kind: Some("auth".to_string()),
+                        reason: Some(
+                            "人机验证已失效：请在浏览器里打开站点重新验证，再到「来源」页签重新粘贴 Cookie"
+                                .to_string(),
+                        ),
+                        ms: Some(t0.elapsed().as_millis() as u64),
+                        ..Default::default()
+                    },
+                );
+                return;
+            }
+            Err(LtxClaimError::QuotaExceeded(msg)) | Err(LtxClaimError::Other(msg)) => {
+                emit_state(
+                    app,
+                    search_id,
+                    code,
+                    "ltxlib",
+                    SourceStatePatch {
+                        status: Some("failed".to_string()),
+                        reason: Some(msg),
+                        ms: Some(t0.elapsed().as_millis() as u64),
+                        ..Default::default()
+                    },
+                );
+                return;
+            }
+        }
+    }
+
+    if session.cancelled.load(Ordering::Relaxed) {
+        return;
+    }
+
     let title = item
         .get("title_zh")
         .and_then(|v| v.as_str())
@@ -1634,7 +1701,25 @@ async fn run_ltxlib(
         .trim()
         .to_string();
 
-    let raw_rows: Vec<ResultRow> = ltx_resources(&item)
+    let mut seen_links = HashSet::new();
+    let resources: Vec<LtxResource> = stubs
+        .iter()
+        .filter_map(|s| {
+            let claimed_link = if s.link.is_empty() {
+                let k1 = link_cache_key(&movie_code, s.id.as_deref());
+                claimed
+                    .get(&k1)
+                    .or_else(|| claimed.get(&link_cache_key(&movie_code, None)))
+                    .map(|v| v.as_str())
+            } else {
+                None
+            };
+            ltx_stub_to_resource(s, claimed_link)
+        })
+        .filter(|r| seen_links.insert(link_key(&r.link)))
+        .collect();
+
+    let raw_rows: Vec<ResultRow> = resources
         .iter()
         .enumerate()
         .map(|(i, r)| ltx_row(r, &title, format!("l{}", i)))

@@ -226,6 +226,14 @@
     height: 14px;
     cursor: pointer;
   }
+  .chk-inline input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .chk-inline input[type="checkbox"]:disabled {
+    cursor: not-allowed;
+    opacity: .5;
+  }
   .drag-hint {
     margin-left: auto;
     font-size: 11px;
@@ -1357,6 +1365,10 @@
               <input type="checkbox" id="chkFaststart" checked>
               <span>MP4 Faststart（网页/流式优化）</span>
             </label>
+            <label class="chk-inline" title="关闭时硬件编码失败会立即报错并保留完整日志；开启后自动切换 CPU 软编重试（AV1 软编大文件耗时极长）">
+              <input type="checkbox" id="chkHwFallbackCpu">
+              <span>硬件编码失败自动回退 CPU 软编</span>
+            </label>
           </div>
 
           <div class="field-row">
@@ -1547,7 +1559,8 @@
       extraArgs: '',
       activePresetId: 'builtin-qsv-av1',
       lastScanDir: '',
-      sharedLock: true
+      sharedLock: true,
+      hwFallbackCpu: false
     }
   }
 
@@ -1626,6 +1639,7 @@
     $('optExtraArgs').value = s.extraArgs || ''
     $('chkLowPower').checked = !!s.lowPower
     $('chkFaststart').checked = !!s.faststart
+    $('chkHwFallbackCpu').checked = !!s.hwFallbackCpu
     $('optFfmpegSource').value = s.ffmpegSource || 'bundled'
     $('optCustomFfmpeg').value = s.customFfmpegPath || ''
 
@@ -1669,6 +1683,7 @@
     s.extraArgs = $('optExtraArgs').value
     s.lowPower = $('chkLowPower').checked
     s.faststart = $('chkFaststart').checked
+    s.hwFallbackCpu = $('chkHwFallbackCpu').checked
     s.ffmpegSource = $('optFfmpegSource').value
     s.customFfmpegPath = $('optCustomFfmpeg').value.trim()
     return s
@@ -2319,6 +2334,10 @@
 
   $('optExtraArgs').addEventListener('input', function () {
     onSettingChanged({ keepPreset: false, repreview: false })
+  })
+
+  $('chkHwFallbackCpu').addEventListener('change', function () {
+    onSettingChanged({ keepPreset: true, repreview: false })
   })
 
   $('optQuality').addEventListener('input', function () {

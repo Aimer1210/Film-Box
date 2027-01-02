@@ -149,6 +149,8 @@ pub struct CompressSettings {
     pub last_scan_dir: String,
     #[serde(default = "default_true")]
     pub shared_lock: bool,
+    #[serde(default)]
+    pub hw_fallback_cpu: bool,
 }
 
 fn default_output_mode() -> String {
@@ -233,6 +235,7 @@ impl Default for CompressSettings {
             active_preset_id: default_preset_id(),
             last_scan_dir: String::new(),
             shared_lock: true,
+            hw_fallback_cpu: false,
         }
     }
 }
@@ -1334,6 +1337,59 @@ fn target_resolution_bounds(max_res: &str) -> Option<(u32, u32)> {
     }
 }
 
+fn compute_scaled_dimensions(src_w: u32, src_h: u32, max_long: u32, max_short: u32) -> (u32, u32) {
+    let (bound_w, bound_h) = if src_w >= src_h {
+        (max_long, max_short)
+    } else {
+        (max_short, max_long)
+    };
+    let even_min2 = |v: u32| -> u32 { (v & !1).max(2) };
+    if src_w == 0 || src_h == 0 {
+        return (even_min2(bound_w), even_min2(bound_h));
+    }
+    if src_w <= bound_w && src_h <= bound_h {
+        return (even_min2(src_w), even_min2(src_h));
+    }
+    let scale = (bound_w as f64 / src_w as f64).min(bound_h as f64 / src_h as f64);
+    let out_w = even_min2((src_w as f64 * scale).round() as u32).min(even_min2(bound_w));
+    let out_h = even_min2((src_h as f64 * scale).round() as u32).min(even_min2(bound_h));
+    (out_w, out_h)
+}
+
+fn can_use_qsv_hwdec(item: &CompressProbeItem, settings: &CompressSettings) -> bool {
+    if !settings.extra_args.trim().is_empty() {
+        let has_conflict_arg = split_extra_args(&settings.extra_args).iter().any(|tok| {
+            let low = tok.to_ascii_lowercase();
+            matches!(
+                low.as_str(),
+                "-vf" | "-filter:v" | "-filter_complex" | "-hwaccel"
+            )
+        });
+        if has_conflict_arg {
+            return false;
+        }
+    }
+
+    if target_resolution_bounds(&settings.max_resolution).is_some()
+        && (item.width == 0 || item.height == 0)
+    {
+        return false;
+    }
+
+    let pf = item.pix_fmt.trim().to_ascii_lowercase();
+    if pf.contains("444") || pf.contains("12") || pf.contains("rgb") || pf.contains("bgr") {
+        return false;
+    }
+
+    let sc = item.codec.trim().to_ascii_lowercase();
+    match sc.as_str() {
+        "hevc" | "h265" | "av1" | "vp9" => true,
+        "h264" | "avc" => !pf.contains("10") && !pf.contains("422"),
+        "mpeg2video" | "vc1" => !pf.contains("10"),
+        _ => false,
+    }
+}
+
 pub fn build_compress_args(
     src_path: &Path,
     item: &CompressProbeItem,
@@ -1341,6 +1397,27 @@ pub fn build_compress_args(
     resolved_accel: &str,
     has_svtav1: bool,
     tmp_out: &Path,
+) -> Vec<String> {
+    let use_qsv_hwdec = norm_accel(resolved_accel) == "qsv" && can_use_qsv_hwdec(item, settings);
+    build_compress_args_with_hwdec(
+        src_path,
+        item,
+        settings,
+        resolved_accel,
+        has_svtav1,
+        tmp_out,
+        use_qsv_hwdec,
+    )
+}
+
+pub fn build_compress_args_with_hwdec(
+    src_path: &Path,
+    item: &CompressProbeItem,
+    settings: &CompressSettings,
+    resolved_accel: &str,
+    has_svtav1: bool,
+    tmp_out: &Path,
+    use_qsv_hwdec: bool,
 ) -> Vec<String> {
     let codec = norm_codec(&settings.codec);
     let accel = norm_accel(resolved_accel);
@@ -1360,16 +1437,28 @@ pub fn build_compress_args(
         (_, false) => "yuv420p",
     };
 
+    let qsv_hwdec = accel == "qsv" && use_qsv_hwdec;
     let mut args = vec![
         "-hide_banner".into(),
         "-loglevel".into(),
         "warning".into(),
+    ];
+    if qsv_hwdec {
+        // 全 GPU 管线：硬解直接输出 QSV 显存表面，避免 CPU 软解与系统内存回传
+        args.extend([
+            "-hwaccel".into(),
+            "qsv".into(),
+            "-hwaccel_output_format".into(),
+            "qsv".into(),
+        ]);
+    }
+    args.extend([
         "-i".into(),
         src_path.to_string_lossy().to_string(),
         // 大写 V 只取真正的视频轨，跳过 MP4 内嵌封面缩略图
         "-map".into(),
         "0:V:0".into(),
-    ];
+    ]);
 
     let audio_mode = settings.audio_mode.trim().to_ascii_lowercase();
     if item.has_audio && audio_mode != "none" {
@@ -1377,23 +1466,39 @@ pub fn build_compress_args(
     }
 
     // 分辨率与像素格式滤镜
-    let mut vf_parts: Vec<String> = Vec::new();
-    if let Some((max_long, max_short)) = target_resolution_bounds(&settings.max_resolution) {
-        let needs_scale = item.width == 0
-            || item.height == 0
-            || item.width.max(item.height) > max_long
-            || item.width.min(item.height) > max_short;
-        if needs_scale {
-            vf_parts.push(format!(
-                "scale='if(gte(iw,ih),min(iw,{max_long}),min(iw,{max_short}))':'if(gte(iw,ih),min(ih,{max_short}),min(ih,{max_long}))':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"
-            ));
+    if qsv_hwdec {
+        let mut vpp_opts = Vec::new();
+        if let Some((max_long, max_short)) = target_resolution_bounds(&settings.max_resolution) {
+            let needs_scale = item.width == 0
+                || item.height == 0
+                || item.width.max(item.height) > max_long
+                || item.width.min(item.height) > max_short;
+            if needs_scale && item.width > 0 && item.height > 0 {
+                let (w, h) = compute_scaled_dimensions(item.width, item.height, max_long, max_short);
+                vpp_opts.push(format!("w={}:h={}", w, h));
+            }
         }
-    }
-    if !vf_parts.is_empty() {
-        vf_parts.push(format!("format={}", target_pix_fmt));
-        args.extend(["-vf".into(), vf_parts.join(",")]);
+        vpp_opts.push(format!("format={}", target_pix_fmt));
+        args.extend(["-vf".into(), format!("vpp_qsv={}", vpp_opts.join(":"))]);
     } else {
-        args.extend(["-pix_fmt".into(), target_pix_fmt.into()]);
+        let mut vf_parts: Vec<String> = Vec::new();
+        if let Some((max_long, max_short)) = target_resolution_bounds(&settings.max_resolution) {
+            let needs_scale = item.width == 0
+                || item.height == 0
+                || item.width.max(item.height) > max_long
+                || item.width.min(item.height) > max_short;
+            if needs_scale {
+                vf_parts.push(format!(
+                    "scale='if(gte(iw,ih),min(iw,{max_long}),min(iw,{max_short}))':'if(gte(iw,ih),min(ih,{max_short}),min(ih,{max_long}))':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"
+                ));
+            }
+        }
+        if !vf_parts.is_empty() {
+            vf_parts.push(format!("format={}", target_pix_fmt));
+            args.extend(["-vf".into(), vf_parts.join(",")]);
+        } else {
+            args.extend(["-pix_fmt".into(), target_pix_fmt.into()]);
+        }
     }
 
     // 视频编码器与参数
@@ -1600,6 +1705,52 @@ fn parse_speed_factor(speed_str: &str) -> Option<f64> {
     } else {
         None
     }
+}
+
+fn should_fallback_to_cpu(
+    settings: &CompressSettings,
+    chosen_accel: &str,
+    exit_code: i32,
+    cancelled: bool,
+) -> bool {
+    settings.hw_fallback_cpu
+        && !cancelled
+        && exit_code != CODE_CANCELLED
+        && exit_code != 0
+        && chosen_accel != "cpu"
+}
+
+fn extract_log_tail_from_str(raw: &str, max_lines: usize) -> String {
+    raw.lines()
+        .rev()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .take(max_lines)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+fn extract_log_tail(log_file: &Path, max_lines: usize) -> String {
+    let raw = fs::read_to_string(log_file).unwrap_or_default();
+    extract_log_tail_from_str(&raw, max_lines)
+}
+
+fn compose_fallback_error_log(
+    hw_enc: &str,
+    hw_code: i32,
+    hw_log: &str,
+    cpu_enc: &str,
+    cpu_code: i32,
+    cpu_log: &str,
+) -> String {
+    format!(
+        "=== 硬件编码阶段 ({hw_enc}) 失败，退出码 {hw_code} ===\n{}\n\n=== CPU 软编回退阶段 ({cpu_enc}) 失败，退出码 {cpu_code} ===\n{}\n",
+        hw_log.trim(),
+        cpu_log.trim()
+    )
 }
 
 fn keep_error_log(log_file: &Path, item_name: &str) -> Option<PathBuf> {
@@ -2326,7 +2477,8 @@ fn process_one_item(
     );
 
     let chosen_accel = resolve_hw_accel(ffmpeg, &settings.hw_accel, codec, caps);
-    let mut used_encoder = encoder_name_for(chosen_accel, codec, has_svtav1).to_string();
+    let hw_encoder = encoder_name_for(chosen_accel, codec, has_svtav1).to_string();
+    let mut used_encoder = hw_encoder.clone();
     let tmp_path = make_tmp_output_path(&final_path, worker_seq);
 
     if let Ok(mut set) = active_tmp_files.lock() {
@@ -2335,11 +2487,10 @@ fn process_one_item(
 
     let log_dir = compress_temp_root();
     let _ = fs::create_dir_all(&log_dir);
-    let log_file = log_dir.join(format!(
-        "job_{}_{}.log",
-        Local::now().format("%Y%m%d_%H%M%S_%3f"),
-        worker_seq
-    ));
+    let log_stamp = Local::now().format("%Y%m%d_%H%M%S_%3f");
+    let log_file = log_dir.join(format!("job_{}_{}.log", log_stamp, worker_seq));
+    let hw_swdec_log_file = log_dir.join(format!("job_{}_{}_swdec.log", log_stamp, worker_seq));
+    let cpu_log_file = log_dir.join(format!("job_{}_{}_cpu.log", log_stamp, worker_seq));
 
     let cleanup_tmp_and_log = || {
         if let Ok(mut set) = active_tmp_files.lock() {
@@ -2347,9 +2498,20 @@ fn process_one_item(
         }
         let _ = fs::remove_file(&tmp_path);
         let _ = fs::remove_file(&log_file);
+        let _ = fs::remove_file(&hw_swdec_log_file);
+        let _ = fs::remove_file(&cpu_log_file);
     };
 
-    let args = build_compress_args(&src_path, item, settings, chosen_accel, has_svtav1, &tmp_path);
+    let try_qsv_hwdec = chosen_accel == "qsv" && can_use_qsv_hwdec(item, settings);
+    let args = build_compress_args_with_hwdec(
+        &src_path,
+        item,
+        settings,
+        chosen_accel,
+        has_svtav1,
+        &tmp_path,
+        try_qsv_hwdec,
+    );
     let mut exit_code = match run_single_ffmpeg(
         app,
         ffmpeg,
@@ -2368,13 +2530,76 @@ fn process_one_item(
         }
     };
 
-    // 若指定或自动的硬件编码失败，且未被用户取消，自动回退 CPU 软编重试一次
-    if exit_code != CODE_CANCELLED
+    // 若 QSV 全 GPU 硬件解码失败且未被取消，先回退到「CPU 解码 + QSV 硬编」重试一次
+    if try_qsv_hwdec
+        && exit_code != CODE_CANCELLED
         && exit_code != 0
-        && chosen_accel != "cpu"
         && !cancel_all.load(Ordering::Relaxed)
         && !item_cancel.load(Ordering::Relaxed)
     {
+        let hwdec_raw = fs::read_to_string(&log_file).unwrap_or_default();
+        let _ = fs::remove_file(&tmp_path);
+        let _ = app.emit(
+            "compress-progress",
+            CompressProgressPayload {
+                file: item.file.clone(),
+                percent: 0,
+                out_time: 0.0,
+                duration: item.duration,
+                speed: String::new(),
+                eta_secs: None,
+                stage: "prepare".into(),
+                message: "QSV 硬件解码不兼容，自动切换 CPU 解码 + GPU 硬编重试…".into(),
+            },
+        );
+        let swdec_args = build_compress_args_with_hwdec(
+            &src_path,
+            item,
+            settings,
+            chosen_accel,
+            has_svtav1,
+            &tmp_path,
+            false,
+        );
+        exit_code = match run_single_ffmpeg(
+            app,
+            ffmpeg,
+            &swdec_args,
+            &hw_swdec_log_file,
+            &item.file,
+            item.duration,
+            cancel_all,
+            item_cancel,
+            lock_path_opt,
+        ) {
+            Ok(c) => c,
+            Err(e) => {
+                cleanup_tmp_and_log();
+                return fail_res(e);
+            }
+        };
+        if exit_code != 0 && exit_code != CODE_CANCELLED {
+            let swdec_raw = fs::read_to_string(&hw_swdec_log_file).unwrap_or_default();
+            let merged_hw_log = format!(
+                "=== QSV 全硬件管线阶段 ({}) 失败 ===\n{}\n\n=== CPU 解码 + GPU 硬编阶段 ({}) 失败，退出码 {} ===\n{}\n",
+                hw_encoder,
+                hwdec_raw.trim(),
+                hw_encoder,
+                exit_code,
+                swdec_raw.trim()
+            );
+            let _ = fs::write(&log_file, merged_hw_log);
+        }
+    }
+
+    // 仅在显式开启「硬件失败自动回退 CPU 软编」且未被取消时重试，并保留独立日志
+    let cancelled_now = cancel_all.load(Ordering::Relaxed) || item_cancel.load(Ordering::Relaxed);
+    let mut hw_fail_info: Option<(String, i32, String, String)> = None;
+    if should_fallback_to_cpu(settings, chosen_accel, exit_code, cancelled_now) {
+        let hw_raw = fs::read_to_string(&log_file).unwrap_or_default();
+        let hw_tail = extract_log_tail_from_str(&hw_raw, 3);
+        hw_fail_info = Some((hw_encoder.clone(), exit_code, hw_tail, hw_raw));
+
         let _ = fs::remove_file(&tmp_path);
         let cpu_enc = encoder_name_for("cpu", codec, has_svtav1);
         used_encoder = cpu_enc.to_string();
@@ -2388,7 +2613,10 @@ fn process_one_item(
                 speed: String::new(),
                 eta_secs: None,
                 stage: "prepare".into(),
-                message: format!("硬件编码失败，自动切换 {} 重试…", cpu_enc),
+                message: format!(
+                    "硬件编码 ({}) 失败（退出码 {}），自动切换 {} 重试…",
+                    hw_encoder, exit_code, cpu_enc
+                ),
             },
         );
         let cpu_args = build_compress_args(&src_path, item, settings, "cpu", has_svtav1, &tmp_path);
@@ -2396,7 +2624,7 @@ fn process_one_item(
             app,
             ffmpeg,
             &cpu_args,
-            &log_file,
+            &cpu_log_file,
             &item.file,
             item.duration,
             cancel_all,
@@ -2425,28 +2653,59 @@ fn process_one_item(
     }
 
     if exit_code != 0 {
-        let tail = fs::read_to_string(&log_file)
-            .unwrap_or_default()
-            .lines()
-            .rev()
-            .map(|l| l.trim())
-            .filter(|l| !l.is_empty())
-            .take(3)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect::<Vec<_>>()
-            .join(" | ");
-        let saved_log = keep_error_log(&log_file, &item.base);
+        let (err_summary, saved_log) = if let Some((hw_enc, hw_code, hw_tail, hw_raw)) = hw_fail_info {
+            let cpu_raw = fs::read_to_string(&cpu_log_file).unwrap_or_default();
+            let cpu_tail = extract_log_tail_from_str(&cpu_raw, 3);
+            let combined = compose_fallback_error_log(
+                &hw_enc,
+                hw_code,
+                &hw_raw,
+                &used_encoder,
+                exit_code,
+                &cpu_raw,
+            );
+            let _ = fs::write(&log_file, combined);
+            let saved = keep_error_log(&log_file, &item.base);
+            let hw_part = if hw_tail.is_empty() {
+                format!("硬件编码 ({}) 失败（退出码 {}）", hw_enc, hw_code)
+            } else {
+                format!(
+                    "硬件编码 ({}) 失败（退出码 {}）：{}",
+                    hw_enc,
+                    hw_code,
+                    hw_tail.chars().take(120).collect::<String>()
+                )
+            };
+            let cpu_part = if cpu_tail.is_empty() {
+                format!("CPU 回退 ({}) 失败（退出码 {}）", used_encoder, exit_code)
+            } else {
+                format!(
+                    "CPU 回退 ({}) 失败（退出码 {}）：{}",
+                    used_encoder,
+                    exit_code,
+                    cpu_tail.chars().take(120).collect::<String>()
+                )
+            };
+            (format!("{}；{}", hw_part, cpu_part), saved)
+        } else {
+            let tail = extract_log_tail(&log_file, 3);
+            let saved = keep_error_log(&log_file, &item.base);
+            let prefix = if chosen_accel != "cpu" {
+                format!("硬件编码 ({}) 失败（退出码 {}）", used_encoder, exit_code)
+            } else {
+                format!("编码 ({}) 失败（退出码 {}）", used_encoder, exit_code)
+            };
+            let summary = if tail.is_empty() {
+                prefix
+            } else {
+                format!("{}：{}", prefix, tail.chars().take(240).collect::<String>())
+            };
+            (summary, saved)
+        };
         cleanup_tmp_and_log();
         return fail_res(format!(
-            "ffmpeg 退出码 {}{}{}",
-            exit_code,
-            if tail.is_empty() {
-                String::new()
-            } else {
-                format!("：{}", tail.chars().take(240).collect::<String>())
-            },
+            "{}{}",
+            err_summary,
             match saved_log {
                 Some(p) => format!("（日志：{}）", p.display()),
                 None => String::new(),
@@ -2532,6 +2791,8 @@ fn process_one_item(
         set.remove(&tmp_path);
     }
     let _ = fs::remove_file(&log_file);
+    let _ = fs::remove_file(&hw_swdec_log_file);
+    let _ = fs::remove_file(&cpu_log_file);
 
     let elapsed_secs = started.elapsed().as_secs_f64();
     let saved_bytes = src_size as i64 - out_size as i64;
@@ -3199,18 +3460,41 @@ mod tests {
         let item = sample_item(r"H:\ToCompress\MIDE-974.mp4", None);
         let out = Path::new(r"H:\Compressed\MIDE-974.tmp.mp4");
 
-        // QSV AV1 8bit，无 hwupload，使用 nv12 与 low_power 1，AAC 立体声直通
+        // QSV AV1 8bit（H.264 8bit 源默认启用 QSV 全 GPU 管线：-hwaccel qsv + vpp_qsv=format=nv12）
         let qsv_args = build_compress_args(Path::new(&item.file), &item, &s, "qsv", false, out);
         assert!(!qsv_args.iter().any(|a| a.contains("hwupload")));
-        assert!(qsv_args.windows(2).any(|w| w == ["-pix_fmt", "nv12"]));
+        assert!(qsv_args.windows(2).any(|w| w == ["-hwaccel", "qsv"]));
+        assert!(qsv_args
+            .windows(2)
+            .any(|w| w == ["-hwaccel_output_format", "qsv"]));
+        assert!(qsv_args
+            .windows(2)
+            .any(|w| w == ["-vf", "vpp_qsv=format=nv12"]));
+        assert!(!qsv_args.iter().any(|a| a == "-pix_fmt"));
         assert!(qsv_args.windows(2).any(|w| w == ["-c:v", "av1_qsv"]));
         assert!(qsv_args.windows(2).any(|w| w == ["-global_quality", "26"]));
         assert!(qsv_args.windows(2).any(|w| w == ["-low_power", "1"]));
         assert!(qsv_args.windows(2).any(|w| w == ["-c:a", "copy"]));
         assert!(qsv_args.windows(2).any(|w| w == ["-movflags", "+faststart"]));
 
-        // 10bit + 1080p 限制（4K 源视频触发 scale） + HEVC MP4 hvc1
+        // QSV 显式关闭 hwdec 时走 CPU 解码 + GPU 硬编回退路径
+        let qsv_swdec_args = build_compress_args_with_hwdec(
+            Path::new(&item.file),
+            &item,
+            &s,
+            "qsv",
+            false,
+            out,
+            false,
+        );
+        assert!(!qsv_swdec_args.iter().any(|a| a == "-hwaccel"));
+        assert!(qsv_swdec_args.windows(2).any(|w| w == ["-pix_fmt", "nv12"]));
+        assert!(qsv_swdec_args.windows(2).any(|w| w == ["-c:v", "av1_qsv"]));
+
+        // 10bit + 1080p 限制（4K HEVC 源触发 QSV vpp_qsv 缩放） + HEVC MP4 hvc1
         let mut item_4k = sample_item(r"H:\4k.mkv", None);
+        item_4k.codec = "hevc".into();
+        item_4k.pix_fmt = "yuv420p10le".into();
         item_4k.width = 3840;
         item_4k.height = 2160;
         item_4k.channels = 6;
@@ -3223,6 +3507,21 @@ mod tests {
         assert!(hevc_args.windows(2).any(|w| w == ["-tag:v", "hvc1"]));
         assert!(hevc_args.windows(2).any(|w| w == ["-b:a", "160k"]));
         assert!(hevc_args
+            .windows(2)
+            .any(|w| w == ["-vf", "vpp_qsv=w=1920:h=1080:format=p010le"]));
+
+        // 4K 源走 CPU 解码回退路径时使用 CPU scale= 滤镜
+        let hevc_swdec_args = build_compress_args_with_hwdec(
+            Path::new(&item_4k.file),
+            &item_4k,
+            &s,
+            "qsv",
+            false,
+            out,
+            false,
+        );
+        assert!(!hevc_swdec_args.iter().any(|a| a == "-hwaccel"));
+        assert!(hevc_swdec_args
             .windows(2)
             .any(|w| w[0] == "-vf" && w[1].contains("scale=") && w[1].contains("format=p010le")));
 
@@ -3351,5 +3650,103 @@ mod tests {
         s.suffix = "_av1".into();
         let p2 = canonical_base_output_path(Path::new(r"H:\ToCompress\demo.mp4"), None, &s).unwrap();
         assert_eq!(p2, PathBuf::from(r"H:\ToCompress\demo_av1.mp4"));
+    }
+
+    #[test]
+    fn test_should_fallback_to_cpu_respects_setting_and_state() {
+        let mut s = CompressSettings::default();
+        assert!(!s.hw_fallback_cpu);
+
+        // 旧配置文件未包含 hwFallbackCpu 字段时，默认应反序列化为 false
+        let parsed: CompressSettings = serde_json::from_str("{}").unwrap();
+        assert!(!parsed.hw_fallback_cpu);
+
+        assert!(!should_fallback_to_cpu(&s, "qsv", -12, false));
+
+        s.hw_fallback_cpu = true;
+        assert!(should_fallback_to_cpu(&s, "qsv", -12, false));
+        assert!(!should_fallback_to_cpu(&s, "qsv", 0, false));
+        assert!(!should_fallback_to_cpu(&s, "qsv", CODE_CANCELLED, false));
+        assert!(!should_fallback_to_cpu(&s, "qsv", -12, true));
+        assert!(!should_fallback_to_cpu(&s, "cpu", -12, false));
+    }
+
+    #[test]
+    fn test_extract_log_tail_and_compose_fallback_error_log() {
+        let dir = std::env::temp_dir().join(format!("filmbox_log_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let log_path = dir.join("hw.log");
+        fs::write(
+            &log_path,
+            "line 1\n\n  [av1_qsv] Error allocating the output packet  \nError encoding a frame: Cannot allocate memory\n   \nTerminating thread\n",
+        )
+        .unwrap();
+
+        let tail = extract_log_tail(&log_path, 3);
+        assert_eq!(
+            tail,
+            "[av1_qsv] Error allocating the output packet | Error encoding a frame: Cannot allocate memory | Terminating thread"
+        );
+
+        let combined = compose_fallback_error_log(
+            "av1_qsv",
+            -12,
+            "hw fail line",
+            "libsvtav1",
+            1,
+            "cpu fail line",
+        );
+        assert!(combined.contains("=== 硬件编码阶段 (av1_qsv) 失败，退出码 -12 ==="));
+        assert!(combined.contains("hw fail line"));
+        assert!(combined.contains("=== CPU 软编回退阶段 (libsvtav1) 失败，退出码 1 ==="));
+        assert!(combined.contains("cpu fail line"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_can_use_qsv_hwdec_and_compute_scaled_dimensions() {
+        let mut s = CompressSettings::default();
+        let mut item = sample_item(r"H:\demo.mp4", None);
+
+        // H.264 8bit / HEVC 10bit / AV1 / VP9 允许走 QSV 硬解
+        assert!(can_use_qsv_hwdec(&item, &s));
+        item.codec = "hevc".into();
+        item.pix_fmt = "yuv420p10le".into();
+        assert!(can_use_qsv_hwdec(&item, &s));
+        item.codec = "av1".into();
+        assert!(can_use_qsv_hwdec(&item, &s));
+        item.codec = "vp9".into();
+        assert!(can_use_qsv_hwdec(&item, &s));
+
+        // H.264 10bit / mpeg4 / yuv444p / extra_args 含 -vf / 未知尺寸需缩放 时回退 CPU 解码
+        item.codec = "h264".into();
+        item.pix_fmt = "yuv420p10le".into();
+        assert!(!can_use_qsv_hwdec(&item, &s));
+
+        item.codec = "mpeg4".into();
+        item.pix_fmt = "yuv420p".into();
+        assert!(!can_use_qsv_hwdec(&item, &s));
+
+        item.codec = "hevc".into();
+        item.pix_fmt = "yuv444p".into();
+        assert!(!can_use_qsv_hwdec(&item, &s));
+
+        item.pix_fmt = "yuv420p".into();
+        s.extra_args = "-vf eq=brightness=0.05".into();
+        assert!(!can_use_qsv_hwdec(&item, &s));
+
+        s.extra_args.clear();
+        s.max_resolution = "1080".into();
+        item.width = 0;
+        item.height = 0;
+        assert!(!can_use_qsv_hwdec(&item, &s));
+
+        // 横屏/竖屏/非整除缩放尺寸与偶数对齐
+        assert_eq!(compute_scaled_dimensions(3840, 2160, 1920, 1080), (1920, 1080));
+        assert_eq!(compute_scaled_dimensions(2160, 3840, 1920, 1080), (1080, 1920));
+        assert_eq!(compute_scaled_dimensions(2560, 1079, 1920, 1080), (1920, 808));
+        assert_eq!(compute_scaled_dimensions(1280, 720, 1920, 1080), (1280, 720));
     }
 }

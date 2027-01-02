@@ -190,6 +190,18 @@ pub struct LtxResource {
     pub pending: bool,
 }
 
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct LtxResourceStub {
+    pub id: Option<String>,
+    pub name: String,
+    pub link: String,
+    pub rtype: String,
+    pub size: u64,
+    pub added_at: i64,
+    pub pending: bool,
+}
+
 pub fn norm_code(s: &str) -> String {
     s.chars()
         .filter(|c| !c.is_whitespace() && *c != '-' && *c != '_')
@@ -968,68 +980,183 @@ pub fn ltx_link_name(link: &str) -> String {
     }
 }
 
-pub fn ltx_resources(item: &serde_json::Value) -> Vec<LtxResource> {
-    let mut out: Vec<LtxResource> = Vec::new();
-    let mut add = |r: &serde_json::Value| {
-        let Some(obj) = r.as_object() else { return };
-        let link = obj
-            .get("link")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        if link.is_empty() {
-            return;
-        }
-        let key = link_key(&link);
-        if out.iter().any(|x| link_key(&x.link) == key) {
-            return;
-        }
-        let low = link.to_ascii_lowercase();
-        let rtype = if low.starts_with("magnet:") {
-            "magnet".to_string()
-        } else if low.starts_with("ed2k://") {
-            "ed2k".to_string()
-        } else {
-            obj.get("type")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string()
-        };
-        let mut size = obj
-            .get("size")
-            .and_then(|v| v.as_f64())
-            .map(|n| if n > 0.0 { n as u64 } else { 0 })
-            .unwrap_or(0);
-        if size == 0 && rtype == "ed2k" {
-            if let Some(seg) = link.split('|').nth(3) {
-                if let Ok(n) = seg.parse::<u64>() {
-                    size = n;
-                }
+fn detect_ltx_rtype(link: &str, explicit: Option<&str>) -> String {
+    let low = link.to_ascii_lowercase();
+    if low.starts_with("magnet:") {
+        "magnet".to_string()
+    } else if low.starts_with("ed2k://") {
+        "ed2k".to_string()
+    } else {
+        explicit.unwrap_or("").trim().to_string()
+    }
+}
+
+fn parse_ltx_size(obj: &serde_json::Map<String, serde_json::Value>, rtype: &str, link: &str) -> u64 {
+    let mut size = obj
+        .get("size")
+        .and_then(|v| v.as_f64())
+        .map(|n| if n > 0.0 { n as u64 } else { 0 })
+        .unwrap_or(0);
+    if size == 0 && rtype == "ed2k" && !link.is_empty() {
+        if let Some(seg) = link.split('|').nth(3) {
+            if let Ok(n) = seg.parse::<u64>() {
+                size = n;
             }
         }
-        let added_at = obj
-            .get("added_at")
-            .and_then(|v| v.as_f64())
-            .map(|n| if n > 0.0 { n as i64 } else { 0 })
-            .unwrap_or(0);
-        let pending = obj.get("pending").and_then(|v| v.as_bool()) == Some(true)
-            || obj.get("linkPending").and_then(|v| v.as_bool()) == Some(true);
-        out.push(LtxResource {
-            link,
-            rtype,
-            size,
-            added_at,
-            pending,
-        });
+    }
+    size
+}
+
+fn parse_ltx_stub_obj(
+    obj: &serde_json::Map<String, serde_json::Value>,
+    is_root: bool,
+) -> LtxResourceStub {
+    let id_val = if is_root {
+        obj.get("linkId")
+    } else {
+        obj.get("id").or_else(|| obj.get("resourceId"))
     };
-    add(item);
+    let id = id_val
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let name_val = if is_root {
+        obj.get("linkName")
+    } else {
+        obj.get("name").or_else(|| obj.get("linkName"))
+    };
+    let name = name_val
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+
+    let link = obj
+        .get("link")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+
+    let explicit_type = if is_root {
+        obj.get("linkType").or_else(|| obj.get("type"))
+    } else {
+        obj.get("type").or_else(|| obj.get("linkType"))
+    }
+    .and_then(|v| v.as_str());
+    let rtype = detect_ltx_rtype(&link, explicit_type);
+    let size = parse_ltx_size(obj, &rtype, &link);
+    let added_at = obj
+        .get("added_at")
+        .and_then(|v| v.as_f64())
+        .map(|n| if n > 0.0 { n as i64 } else { 0 })
+        .unwrap_or(0);
+    let pending = obj.get("pending").and_then(|v| v.as_bool()) == Some(true)
+        || obj.get("linkPending").and_then(|v| v.as_bool()) == Some(true);
+
+    LtxResourceStub {
+        id,
+        name,
+        link,
+        rtype,
+        size,
+        added_at,
+        pending,
+    }
+}
+
+pub fn ltx_resource_stubs(item: &serde_json::Value) -> Vec<LtxResourceStub> {
+    let mut out: Vec<LtxResourceStub> = Vec::new();
+    let push_unique = |list: &mut Vec<LtxResourceStub>, stub: LtxResourceStub| {
+        if !stub.link.is_empty() {
+            let key = link_key(&stub.link);
+            if list
+                .iter()
+                .any(|x| !x.link.is_empty() && link_key(&x.link) == key)
+            {
+                return;
+            }
+        } else if let Some(ref id) = stub.id {
+            if list.iter().any(|x| x.id.as_deref() == Some(id.as_str())) {
+                return;
+            }
+        }
+        list.push(stub);
+    };
+
     if let Some(arr) = item.get("resources").and_then(|v| v.as_array()) {
-        for r in arr {
-            add(r);
+        for entry in arr {
+            let Some(obj) = entry.as_object() else {
+                continue;
+            };
+            let stub = parse_ltx_stub_obj(obj, false);
+            if stub.link.is_empty()
+                && stub.id.is_none()
+                && stub.rtype.is_empty()
+                && stub.size == 0
+                && !stub.pending
+            {
+                continue;
+            }
+            push_unique(&mut out, stub);
         }
     }
+
+    if out.is_empty() {
+        if let Some(obj) = item.as_object() {
+            let has_link = obj.get("hasLink").and_then(|v| v.as_bool()) == Some(true);
+            let root = parse_ltx_stub_obj(obj, true);
+            if !root.link.is_empty() || has_link || root.id.is_some() || !root.rtype.is_empty() {
+                push_unique(&mut out, root);
+            }
+        }
+    } else if let Some(obj) = item.as_object() {
+        let root = parse_ltx_stub_obj(obj, true);
+        if !root.link.is_empty() {
+            push_unique(&mut out, root);
+        }
+    }
+
     out
+}
+
+pub fn ltx_stub_to_resource(
+    stub: &LtxResourceStub,
+    claimed_link: Option<&str>,
+) -> Option<LtxResource> {
+    let link = if !stub.link.is_empty() {
+        stub.link.clone()
+    } else {
+        claimed_link.unwrap_or("").trim().to_string()
+    };
+    if link.is_empty() {
+        return None;
+    }
+    let rtype = detect_ltx_rtype(&link, Some(&stub.rtype));
+    let mut size = stub.size;
+    if size == 0 && rtype == "ed2k" {
+        if let Some(seg) = link.split('|').nth(3) {
+            if let Ok(n) = seg.parse::<u64>() {
+                size = n;
+            }
+        }
+    }
+    Some(LtxResource {
+        link,
+        rtype,
+        size,
+        added_at: stub.added_at,
+        pending: stub.pending,
+    })
+}
+
+#[allow(dead_code)]
+pub fn ltx_resources(item: &serde_json::Value) -> Vec<LtxResource> {
+    ltx_resource_stubs(item)
+        .iter()
+        .filter_map(|s| ltx_stub_to_resource(s, None))
+        .collect()
 }
 
 pub fn ltx_row(r: &LtxResource, title: &str, key: String) -> ResultRow {
@@ -1207,7 +1334,7 @@ mod tests {
         assert_eq!(mags[0].name, "EBWH-111-4K");
         assert_eq!(mags[0].tags, vec!["高清", "字幕", "4K"]);
 
-        // ltxlib movie & resources
+        // ltxlib movie & resources (legacy direct link)
         let ltx_html = r#"<script id="__LTX_INIT__" type="application/json">{"mode":"movie","gated":false,"firstPage":{"items":[{"code":"EBWH-111","title_zh":"测试影片","link":"ed2k://|file|EBWH-111.mp4|5888010240|0123456789abcdef0123456789abcdef|/","added_at":1795003200000}]}}</script>"#;
         let lp = parse_ltx_movie(ltx_html, "ebwh111").unwrap();
         assert!(!lp.gated);
@@ -1218,5 +1345,37 @@ mod tests {
         assert_eq!(row.state, "ready");
         assert_eq!(row.tags, vec!["ed2k"]);
         assert_eq!(row.size_text, "5.48GB");
+
+        // ltxlib on-demand single resource stub (empty link + hasLink + linkId + linkType)
+        let ltx_ondemand_html = r#"<script id="__LTX_INIT__" type="application/json">{"mode":"movie","gated":false,"firstPage":{"items":[{"code":"EBWH-111","title_zh":"测试影片","link":"","hasLink":true,"linkId":"res-1","linkType":"ed2k","size":4877083816,"added_at":1798568657012}]}}</script>"#;
+        let lp2 = parse_ltx_movie(ltx_ondemand_html, "EBWH-111").unwrap();
+        let item2 = lp2.item.unwrap();
+        assert!(ltx_resources(&item2).is_empty());
+        let stubs2 = ltx_resource_stubs(&item2);
+        assert_eq!(stubs2.len(), 1);
+        assert_eq!(stubs2[0].id.as_deref(), Some("res-1"));
+        assert_eq!(stubs2[0].rtype, "ed2k");
+        assert_eq!(stubs2[0].size, 4877083816);
+        let res2 = ltx_stub_to_resource(
+            &stubs2[0],
+            Some("ed2k://|file|EBWH-111.mp4|4877083816|0123456789abcdef0123456789abcdef|/"),
+        )
+        .unwrap();
+        assert_eq!(res2.rtype, "ed2k");
+        assert_eq!(res2.size, 4877083816);
+
+        // ltxlib multi-resource stubs
+        let ltx_multi = serde_json::json!({
+            "code": "EBWH-111",
+            "resources": [
+                { "id": "r1", "link": "", "type": "ed2k", "size": 4877083816u64 },
+                { "id": "r2", "link": "", "type": "magnet", "size": 2147483648u64 }
+            ]
+        });
+        let stubs3 = ltx_resource_stubs(&ltx_multi);
+        assert_eq!(stubs3.len(), 2);
+        assert_eq!(stubs3[0].id.as_deref(), Some("r1"));
+        assert_eq!(stubs3[1].id.as_deref(), Some("r2"));
+        assert_eq!(stubs3[1].rtype, "magnet");
     }
 }

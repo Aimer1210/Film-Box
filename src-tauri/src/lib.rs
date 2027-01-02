@@ -7,6 +7,7 @@ mod cookie;
 mod hotkey;
 mod http;
 mod local;
+mod ltxlib_crypto;
 mod parse;
 mod rename;
 mod single_instance;
